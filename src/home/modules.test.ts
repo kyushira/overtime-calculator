@@ -17,16 +17,32 @@ describe('HOME_MODULES', () => {
     ]);
   });
 
-  it('has exactly five active modules, with routes in list order', () => {
+  it('has eight active modules, with routes in list order', () => {
     const active = HOME_MODULES.filter((m) => m.status === 'active');
-    expect(active.map((m) => m.href)).toEqual(['/pay', '/car', '/tax', '/savings', '/subscriptions']);
+    expect(active.map((m) => m.href)).toEqual([
+      '/pay',
+      '/car',
+      '/tax',
+      '/savings',
+      '/loans',
+      '/sinking-funds',
+      '/credit-card',
+      '/subscriptions',
+    ]);
   });
 
   it('gives every coming-soon module a null href', () => {
     const soon = HOME_MODULES.filter((m) => m.status === 'soon');
-    expect(soon).toHaveLength(5);
-    expect(soon.map((m) => m.id)).toEqual(['loans', 'sinking', 'credit-card', 'health', 'receipts']);
+    expect(soon).toHaveLength(2);
+    expect(soon.map((m) => m.id)).toEqual(['health', 'receipts']);
     for (const m of soon) expect(m.href).toBeNull();
+  });
+
+  it('routes loans, sinking funds and credit card to their pages', () => {
+    const byId = (id: string) => HOME_MODULES.find((m) => m.id === id);
+    expect(byId('loans')?.href).toBe('/loans');
+    expect(byId('sinking')?.href).toBe('/sinking-funds');
+    expect(byId('credit-card')?.href).toBe('/credit-card');
   });
 
   it('has unique ids', () => {
