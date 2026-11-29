@@ -17,8 +17,9 @@ describe('HOME_MODULES', () => {
     ]);
   });
 
-  it('has eight active modules, with routes in list order', () => {
+  it('has all ten modules active, with routes in list order', () => {
     const active = HOME_MODULES.filter((m) => m.status === 'active');
+    expect(active).toHaveLength(10);
     expect(active.map((m) => m.href)).toEqual([
       '/pay',
       '/car',
@@ -28,14 +29,13 @@ describe('HOME_MODULES', () => {
       '/sinking-funds',
       '/credit-card',
       '/subscriptions',
+      '/health',
+      '/receipts',
     ]);
   });
 
-  it('gives every coming-soon module a null href', () => {
-    const soon = HOME_MODULES.filter((m) => m.status === 'soon');
-    expect(soon).toHaveLength(2);
-    expect(soon.map((m) => m.id)).toEqual(['health', 'receipts']);
-    for (const m of soon) expect(m.href).toBeNull();
+  it('has no coming-soon modules left', () => {
+    expect(HOME_MODULES.filter((m) => m.status === 'soon')).toHaveLength(0);
   });
 
   it('routes loans, sinking funds and credit card to their pages', () => {

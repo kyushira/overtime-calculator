@@ -36,8 +36,8 @@ export const HOME_MODULES: readonly HomeModule[] = [
   { id: 'sinking', title: 'Sinking Funds', subtitle: 'Future expense reserves', href: '/sinking-funds', status: 'active', icon: 'Layers' },
   { id: 'credit-card', title: 'Credit Card', subtitle: 'Log usage & payments', href: '/credit-card', status: 'active', icon: 'CreditCard' },
   { id: 'subscriptions', title: 'Subscriptions', subtitle: 'Active plans & cards used', href: '/subscriptions', status: 'active', icon: 'Repeat' },
-  { id: 'health', title: 'Health', subtitle: 'Checkups, insurance & certificates', href: null, status: 'soon', icon: 'HeartPulse' },
-  { id: 'receipts', title: 'Receipt Tracker', subtitle: 'Scan & store receipts', href: null, status: 'soon', icon: 'ScanLine' },
+  { id: 'health', title: 'Health', subtitle: 'Checkups, insurance & certificates', href: '/health', status: 'active', icon: 'HeartPulse' },
+  { id: 'receipts', title: 'Receipt Tracker', subtitle: 'Scan & store receipts', href: '/receipts', status: 'active', icon: 'ScanLine' },
 ];
 
 /** Pay sub-tabs that moved from #hash on the old single page to /pay#hash. */
