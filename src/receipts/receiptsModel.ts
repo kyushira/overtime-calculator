@@ -95,7 +95,7 @@ function isCategory(v: unknown): v is Category {
 }
 
 /** One stored item, or null when a required field is missing or malformed. */
-function sanitiseOne(raw: unknown): Receipt | null {
+export function sanitiseOne(raw: unknown): Receipt | null {
   if (!isRecord(raw)) return null;
   const { id, merchant, amount, date, category, note } = raw;
   if (typeof id !== 'string' || id === '') return null;
