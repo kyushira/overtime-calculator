@@ -27,7 +27,8 @@ interface Errors {
   date?: string;
 }
 
-function makeId(): string {
+/** Receipt id generator shared by manual Add and CSV import. */
+export function makeId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
