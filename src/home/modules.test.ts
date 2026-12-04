@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HOME_MODULES, legacyHashTarget } from './modules';
 
 describe('HOME_MODULES', () => {
-  it('lists the ten modules in the agreed order with titles', () => {
+  it('lists the eleven modules in the agreed order with titles', () => {
     expect(HOME_MODULES.map((m) => m.title)).toEqual([
       'Salary & OT',
       'My Car',
@@ -13,13 +13,14 @@ describe('HOME_MODULES', () => {
       'Credit Card',
       'Subscriptions',
       'Health',
+      'Budgeting',
       'Receipt Tracker',
     ]);
   });
 
-  it('has all ten modules active, with routes in list order', () => {
+  it('has all eleven modules active, with routes in list order', () => {
     const active = HOME_MODULES.filter((m) => m.status === 'active');
-    expect(active).toHaveLength(10);
+    expect(active).toHaveLength(11);
     expect(active.map((m) => m.href)).toEqual([
       '/pay',
       '/car',
@@ -30,8 +31,16 @@ describe('HOME_MODULES', () => {
       '/credit-card',
       '/subscriptions',
       '/health',
+      '/budget',
       '/receipts',
     ]);
+  });
+
+  it('places Budgeting immediately before Receipt Tracker and routes it to /budget', () => {
+    const ids = HOME_MODULES.map((m) => m.id);
+    const at = ids.indexOf('budget');
+    expect(ids[at + 1]).toBe('receipts');
+    expect(HOME_MODULES[at]).toMatchObject({ href: '/budget', status: 'active', icon: 'PieChart' });
   });
 
   it('has no coming-soon modules left', () => {

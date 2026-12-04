@@ -15,6 +15,7 @@ export type ModuleIconName =
   | 'CreditCard'
   | 'Repeat'
   | 'HeartPulse'
+  | 'PieChart'
   | 'ScanLine';
 
 export interface HomeModule {
@@ -37,6 +38,7 @@ export const HOME_MODULES: readonly HomeModule[] = [
   { id: 'credit-card', title: 'Credit Card', subtitle: 'Log usage & payments', href: '/credit-card', status: 'active', icon: 'CreditCard' },
   { id: 'subscriptions', title: 'Subscriptions', subtitle: 'Active plans & cards used', href: '/subscriptions', status: 'active', icon: 'Repeat' },
   { id: 'health', title: 'Health', subtitle: 'Checkups, insurance & certificates', href: '/health', status: 'active', icon: 'HeartPulse' },
+  { id: 'budget', title: 'Budgeting', subtitle: 'Plan monthly spend by category', href: '/budget', status: 'active', icon: 'PieChart' },
   { id: 'receipts', title: 'Receipt Tracker', subtitle: 'Scan & store receipts', href: '/receipts', status: 'active', icon: 'ScanLine' },
 ];
 

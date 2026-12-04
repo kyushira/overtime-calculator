@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, Car, CreditCard, FileText, HeartPulse, Landmark, Layers, PiggyBank, Repeat, ScanLine, Wallet, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Car, CreditCard, FileText, HeartPulse, Landmark, Layers, PieChart, PiggyBank, Repeat, ScanLine, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
@@ -19,6 +19,7 @@ const ICONS: Record<ModuleIconName, LucideIcon> = {
   CreditCard,
   Repeat,
   HeartPulse,
+  PieChart,
   ScanLine,
 };
 

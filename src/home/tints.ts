@@ -28,6 +28,7 @@ export const TILE_TINTS: Record<string, TileTint> = {
   subscriptions: BLUE,
   health: PEACH,
   receipts: LAV,
+  budget: BLUE,
 };
 
 /** Tint for a module id; falls back to blue for an unknown id. */
