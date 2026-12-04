@@ -1,5 +1,8 @@
-import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { FileUp, Plus } from 'lucide-react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { parseCsv } from '../../import/csv';
+import { mapDbsRows } from '../../import/dbsMap';
+import { draftsToReceipts, mergeImport, txnsToDrafts, type ImportDraft } from '../../import/importModel';
 import { tileTint } from '../../home/tints';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import {
@@ -14,8 +17,9 @@ import {
 import { toIsoDate } from '../../subscriptions/subscriptionsModel';
 import { money } from '../../utils/format';
 import { ModuleHeader } from '../ModuleHeader';
-import { btnPrimary, Card } from '../ui';
-import { ReceiptForm } from './ReceiptForm';
+import { btnOutline, btnPrimary, Card } from '../ui';
+import { ImportReview } from './ImportReview';
+import { makeId, ReceiptForm } from './ReceiptForm';
 import { ReceiptRow } from './ReceiptRow';
 
 const NONE: Receipt[] = [];
@@ -23,14 +27,24 @@ const NONE: Receipt[] = [];
 /** null = list only; new = blank form above the list; edit = form replaces one row. */
 type Editor = { kind: 'new' } | { kind: 'edit'; id: string } | null;
 
+/** Open CSV review: new rows to import plus how many duplicates were skipped. */
+interface Review {
+  drafts: ImportDraft[];
+  skipped: number;
+}
+
 /**
  * Receipt Tracker: this month's total, all-time total, this month's spend by category, and the
- * receipts list with add / edit / delete. Manual entry only; data lives in localStorage.
+ * receipts list with add / edit / delete. Manual entry plus DBS CSV import (read in the browser
+ * only). Data lives in localStorage.
  */
 export function ReceiptsPage() {
   const [receipts, setReceipts] = useLocalStorage<Receipt[]>(RECEIPTS_STORAGE_KEY, NONE, sanitiseReceipts);
   const [editor, setEditor] = useState<Editor>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const tint = tileTint('receipts');
 
   const today = new Date();
@@ -51,6 +65,39 @@ export function ReceiptsPage() {
     setReceipts((prev) => prev.filter((x) => x.id !== id));
     setConfirmId(null);
     setEditor((e) => (e && e.kind === 'edit' && e.id === id ? null : e));
+  };
+
+  const onFilePicked = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // so picking the same file again still fires onChange
+    if (!file) return;
+    setImportError(null);
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      setImportError('Could not read that file.');
+      return;
+    }
+    const mapped = mapDbsRows(parseCsv(text));
+    if (!mapped.ok) {
+      setImportError(mapped.error);
+      return;
+    }
+    const { added, skipped } = mergeImport(receipts, txnsToDrafts(mapped.txns));
+    if (added.length === 0 && skipped === 0) {
+      setImportError('No spending transactions found in this file.');
+      return;
+    }
+    setConfirmId(null);
+    setEditor(null);
+    setReview({ drafts: added, skipped });
+  };
+
+  const confirmImport = (drafts: ImportDraft[]) => {
+    const created = draftsToReceipts(drafts, makeId);
+    setReceipts((prev) => [...prev, ...created]);
+    setReview(null);
   };
 
   return (
@@ -84,58 +131,89 @@ export function ReceiptsPage() {
           </div>
         </section>
 
-        <Card
-          title="Receipts"
-          subtitle={receipts.length > 0 ? `${receipts.length} ${receipts.length === 1 ? 'receipt' : 'receipts'}` : undefined}
-          actions={
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmId(null);
-                setEditor({ kind: 'new' });
-              }}
-              disabled={editor !== null}
-              className={`${btnPrimary} min-h-11`}
-            >
-              <Plus size={16} strokeWidth={1.75} aria-hidden />
-              Add
-            </button>
-          }
-        >
-          {editor?.kind === 'new' && (
-            <div className="mb-4 border-b border-slate-200 pb-4">
-              <ReceiptForm initial={null} defaultDate={toIsoDate(today)} onSave={save} onCancel={() => setEditor(null)} />
-            </div>
-          )}
+        {importError && (
+          <p role="alert" className="rounded-lg border border-bad/20 bg-bad-bg px-3 py-2 text-sm text-bad">
+            {importError}
+          </p>
+        )}
 
-          {list.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-500">No receipts yet — add your first</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {list.map((r) =>
-                editor?.kind === 'edit' && editor.id === r.id ? (
-                  <li key={r.id} className="py-3 first:pt-0 last:pb-0">
-                    <ReceiptForm initial={r} defaultDate={r.date} onSave={save} onCancel={() => setEditor(null)} />
-                  </li>
-                ) : (
-                  <ReceiptRow
-                    key={r.id}
-                    receipt={r}
-                    confirming={confirmId === r.id}
-                    editDisabled={editor !== null}
-                    onEdit={() => {
-                      setConfirmId(null);
-                      setEditor({ kind: 'edit', id: r.id });
-                    }}
-                    onAskDelete={() => setConfirmId(r.id)}
-                    onConfirmDelete={() => remove(r.id)}
-                    onCancelDelete={() => setConfirmId(null)}
-                  />
-                ),
-              )}
-            </ul>
-          )}
-        </Card>
+        <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={onFilePicked} />
+
+        {review ? (
+          <ImportReview
+            drafts={review.drafts}
+            skipped={review.skipped}
+            onConfirm={confirmImport}
+            onCancel={() => setReview(null)}
+          />
+        ) : (
+          <Card
+            title="Receipts"
+            subtitle={receipts.length > 0 ? `${receipts.length} ${receipts.length === 1 ? 'receipt' : 'receipts'}` : undefined}
+            actions={
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportError(null);
+                    fileInput.current?.click();
+                  }}
+                  disabled={editor !== null}
+                  className={`${btnOutline} min-h-11`}
+                >
+                  <FileUp size={16} strokeWidth={1.75} aria-hidden />
+                  Import CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmId(null);
+                    setEditor({ kind: 'new' });
+                  }}
+                  disabled={editor !== null}
+                  className={`${btnPrimary} min-h-11`}
+                >
+                  <Plus size={16} strokeWidth={1.75} aria-hidden />
+                  Add
+                </button>
+              </div>
+            }
+          >
+            {editor?.kind === 'new' && (
+              <div className="mb-4 border-b border-slate-200 pb-4">
+                <ReceiptForm initial={null} defaultDate={toIsoDate(today)} onSave={save} onCancel={() => setEditor(null)} />
+              </div>
+            )}
+
+            {list.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">No receipts yet — add your first</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {list.map((r) =>
+                  editor?.kind === 'edit' && editor.id === r.id ? (
+                    <li key={r.id} className="py-3 first:pt-0 last:pb-0">
+                      <ReceiptForm initial={r} defaultDate={r.date} onSave={save} onCancel={() => setEditor(null)} />
+                    </li>
+                  ) : (
+                    <ReceiptRow
+                      key={r.id}
+                      receipt={r}
+                      confirming={confirmId === r.id}
+                      editDisabled={editor !== null}
+                      onEdit={() => {
+                        setConfirmId(null);
+                        setEditor({ kind: 'edit', id: r.id });
+                      }}
+                      onAskDelete={() => setConfirmId(r.id)}
+                      onConfirmDelete={() => remove(r.id)}
+                      onCancelDelete={() => setConfirmId(null)}
+                    />
+                  ),
+                )}
+              </ul>
+            )}
+          </Card>
+        )}
 
         <p className="pt-2 text-center text-xs text-slate-400">Saved on this device only. Totals are in SGD.</p>
       </main>
