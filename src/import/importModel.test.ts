@@ -120,4 +120,38 @@ describe('draftsToReceipts', () => {
       { id: 'id-2', merchant: 'B', amount: 2, date: '2026-11-05', category: 'Other' },
     ]);
   });
+
+  it('keeps a draft id when nothing else uses it', () => {
+    const out = draftsToReceipts([draft({ id: 'json-1', merchant: 'A' })], () => 'fresh');
+    expect(out[0].id).toBe('json-1');
+  });
+
+  it('replaces a draft id that is already taken by an existing receipt', () => {
+    const out = draftsToReceipts([draft({ id: 'json-1' })], () => 'fresh', new Set(['json-1']));
+    expect(out[0].id).toBe('fresh');
+  });
+
+  it('replaces a repeated draft id within one batch after its first use', () => {
+    const out = draftsToReceipts(
+      [draft({ id: 'dup', merchant: 'A' }), draft({ id: 'dup', merchant: 'B' })],
+      () => 'fresh',
+    );
+    expect(out.map((r) => r.id)).toEqual(['dup', 'fresh']);
+  });
+
+  it('carries a non-empty note onto the receipt', () => {
+    const out = draftsToReceipts([draft({ note: 'team lunch' })], () => 'fresh');
+    expect(out[0].note).toBe('team lunch');
+  });
+
+  it('leaves note off the receipt when the draft has none', () => {
+    const out = draftsToReceipts([draft({})], () => 'fresh');
+    expect(out[0]).not.toHaveProperty('note');
+  });
+
+  it('gives CSV-style drafts (no id) a generated id', () => {
+    let n = 0;
+    const out = draftsToReceipts([draft({ merchant: 'A' }), draft({ merchant: 'B' })], () => `csv-${++n}`);
+    expect(out.map((r) => r.id)).toEqual(['csv-1', 'csv-2']);
+  });
 });

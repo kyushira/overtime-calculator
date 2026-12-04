@@ -73,12 +73,27 @@ export function mergeImport(
   return { added, skipped };
 }
 
-export function draftsToReceipts(drafts: readonly ImportDraft[], makeId: () => string): Receipt[] {
-  return drafts.map((d) => ({
-    id: makeId(),
-    merchant: d.merchant,
-    amount: d.amount,
-    date: d.date,
-    category: d.category,
-  }));
+/**
+ * Builds receipts from drafts. A draft's own id is kept when it is set, not in `takenIds` (ids
+ * already stored), and not used earlier in this batch; otherwise a fresh id is made.
+ */
+export function draftsToReceipts(
+  drafts: readonly ImportDraft[],
+  makeId: () => string,
+  takenIds: ReadonlySet<string> = new Set(),
+): Receipt[] {
+  const used = new Set<string>();
+  return drafts.map((d) => {
+    const id = d.id && !takenIds.has(d.id) && !used.has(d.id) ? d.id : makeId();
+    used.add(id);
+    const receipt: Receipt = {
+      id,
+      merchant: d.merchant,
+      amount: d.amount,
+      date: d.date,
+      category: d.category,
+    };
+    if (d.note) receipt.note = d.note;
+    return receipt;
+  });
 }
