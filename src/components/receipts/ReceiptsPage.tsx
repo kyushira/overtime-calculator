@@ -1,7 +1,8 @@
-import { FileUp, Plus } from 'lucide-react';
+import { FileJson, FileUp, Plus } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { parseCsv } from '../../import/csv';
 import { mapDbsRows } from '../../import/dbsMap';
+import { parseReceiptsJson } from '../../import/jsonImport';
 import { draftsToReceipts, mergeImport, txnsToDrafts, type ImportDraft } from '../../import/importModel';
 import { tileTint } from '../../home/tints';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
@@ -35,8 +36,8 @@ interface Review {
 
 /**
  * Receipt Tracker: this month's total, all-time total, this month's spend by category, and the
- * receipts list with add / edit / delete. Manual entry plus DBS CSV import (read in the browser
- * only). Data lives in localStorage.
+ * receipts list with add / edit / delete. Manual entry plus DBS CSV import and JSON import (both read
+ * in the browser only). Data lives in localStorage.
  */
 export function ReceiptsPage() {
   const [receipts, setReceipts] = useLocalStorage<Receipt[]>(RECEIPTS_STORAGE_KEY, NONE, sanitiseReceipts);
@@ -44,7 +45,8 @@ export function ReceiptsPage() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [review, setReview] = useState<Review | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const csvInput = useRef<HTMLInputElement>(null);
+  const jsonInput = useRef<HTMLInputElement>(null);
   const tint = tileTint('receipts');
 
   const today = new Date();
@@ -67,26 +69,25 @@ export function ReceiptsPage() {
     setEditor((e) => (e && e.kind === 'edit' && e.id === id ? null : e));
   };
 
-  const onFilePicked = async (e: ChangeEvent<HTMLInputElement>) => {
+  /** Reads the picked file's text. Null when nothing was picked or the read failed (error shown). */
+  const readPicked = async (e: ChangeEvent<HTMLInputElement>): Promise<string | null> => {
     const file = e.target.files?.[0];
     e.target.value = ''; // so picking the same file again still fires onChange
-    if (!file) return;
+    if (!file) return null;
     setImportError(null);
-    let text: string;
     try {
-      text = await file.text();
+      return await file.text();
     } catch {
       setImportError('Could not read that file.');
-      return;
+      return null;
     }
-    const mapped = mapDbsRows(parseCsv(text));
-    if (!mapped.ok) {
-      setImportError(mapped.error);
-      return;
-    }
-    const { added, skipped } = mergeImport(receipts, txnsToDrafts(mapped.txns));
+  };
+
+  /** Shared by CSV and JSON: merge against stored receipts, then open the review. */
+  const startReview = (drafts: ImportDraft[], nothingFound: string) => {
+    const { added, skipped } = mergeImport(receipts, drafts);
     if (added.length === 0 && skipped === 0) {
-      setImportError('No spending transactions found in this file.');
+      setImportError(nothingFound);
       return;
     }
     setConfirmId(null);
@@ -94,8 +95,30 @@ export function ReceiptsPage() {
     setReview({ drafts: added, skipped });
   };
 
+  const onCsvPicked = async (e: ChangeEvent<HTMLInputElement>) => {
+    const text = await readPicked(e);
+    if (text === null) return;
+    const mapped = mapDbsRows(parseCsv(text));
+    if (!mapped.ok) {
+      setImportError(mapped.error);
+      return;
+    }
+    startReview(txnsToDrafts(mapped.txns), 'No spending transactions found in this file.');
+  };
+
+  const onJsonPicked = async (e: ChangeEvent<HTMLInputElement>) => {
+    const text = await readPicked(e);
+    if (text === null) return;
+    const parsed = parseReceiptsJson(text, makeId);
+    if (!parsed.ok) {
+      setImportError(parsed.error);
+      return;
+    }
+    startReview(parsed.drafts, 'No receipts found in this file.');
+  };
+
   const confirmImport = (drafts: ImportDraft[]) => {
-    const created = draftsToReceipts(drafts, makeId);
+    const created = draftsToReceipts(drafts, makeId, new Set(receipts.map((r) => r.id)));
     setReceipts((prev) => [...prev, ...created]);
     setReview(null);
   };
@@ -137,7 +160,8 @@ export function ReceiptsPage() {
           </p>
         )}
 
-        <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={onFilePicked} />
+        <input ref={csvInput} type="file" accept=".csv,text/csv" className="hidden" onChange={onCsvPicked} />
+        <input ref={jsonInput} type="file" accept=".json,application/json" className="hidden" onChange={onJsonPicked} />
 
         {review ? (
           <ImportReview
@@ -156,13 +180,25 @@ export function ReceiptsPage() {
                   type="button"
                   onClick={() => {
                     setImportError(null);
-                    fileInput.current?.click();
+                    csvInput.current?.click();
                   }}
                   disabled={editor !== null}
                   className={`${btnOutline} min-h-11`}
                 >
                   <FileUp size={16} strokeWidth={1.75} aria-hidden />
                   Import CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportError(null);
+                    jsonInput.current?.click();
+                  }}
+                  disabled={editor !== null}
+                  className={`${btnOutline} min-h-11`}
+                >
+                  <FileJson size={16} strokeWidth={1.75} aria-hidden />
+                  Import JSON
                 </button>
                 <button
                   type="button"
