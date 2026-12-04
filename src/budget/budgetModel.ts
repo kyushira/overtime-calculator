@@ -1,0 +1,178 @@
+/**
+ * Pure model for the Budgeting module: one monthly SGD budget per receipt category, compared with
+ * what the Receipt Tracker says was spent this month. No React, no storage I/O. Receipts are only
+ * read here, never written. Every function that depends on "today" takes it as a parameter so the
+ * tests stay deterministic.
+ */
+import {
+  CATEGORIES,
+  monthCategoryBreakdown,
+  monthTotal,
+  type Category,
+  type CategoryTotal,
+  type Receipt,
+} from '../receipts/receiptsModel';
+
+export const BUDGET_STORAGE_KEY = 'otcalc.budget.v1';
+
+export interface BudgetEntry {
+  category: Category;
+  /** Monthly budget in SGD. Always > 0, rounded to cents. */
+  amount: number;
+}
+
+export interface BudgetsState {
+  v: 1;
+  /** At most one entry per category, in CATEGORIES display order. */
+  budgets: BudgetEntry[];
+}
+
+export interface BudgetRow {
+  category: Category;
+  budget: number;
+  /** This month's spend in the category, 0 when nothing was logged. */
+  spent: number;
+  /** budget - spent. Negative when over budget. */
+  remaining: number;
+  over: boolean;
+  /** spent / budget clamped to [0, 1], for the progress bar. */
+  progress: number;
+}
+
+export interface BudgetSummary {
+  budgeted: number;
+  /** Everything spent this month across all categories, budgeted or not. */
+  spent: number;
+  remaining: number;
+  over: boolean;
+  /** How far spent exceeds budgeted; 0 when not over. */
+  overBy: number;
+}
+
+/** Round to cents so float noise (0.1 + 0.2) never reaches the screen. */
+function cents(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isCategory(v: unknown): v is Category {
+  return typeof v === 'string' && (CATEGORIES as readonly string[]).includes(v);
+}
+
+/** Rounded to cents, or null when the amount is not a finite number above zero. */
+function normaliseAmount(n: unknown): number | null {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  const rounded = cents(n);
+  return rounded > 0 ? rounded : null;
+}
+
+/** Entries in CATEGORIES display order. Returns a new array. */
+function ordered(entries: readonly BudgetEntry[]): BudgetEntry[] {
+  return [...entries].sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
+}
+
+export function emptyBudgets(): BudgetsState {
+  return { v: 1, budgets: [] };
+}
+
+/**
+ * Turns whatever is in storage into a clean state. Anything that is not an object with a
+ * budgets array becomes empty. Items with an unknown category, a non-positive or non-finite
+ * amount, or a category already seen (first one wins) are dropped.
+ */
+export function sanitiseBudgets(raw: unknown): BudgetsState {
+  if (!isRecord(raw) || !Array.isArray(raw.budgets)) return emptyBudgets();
+  const seen = new Set<Category>();
+  const out: BudgetEntry[] = [];
+  for (const item of raw.budgets) {
+    if (!isRecord(item)) continue;
+    const { category, amount } = item;
+    if (!isCategory(category) || seen.has(category)) continue;
+    const a = normaliseAmount(amount);
+    if (a === null) continue;
+    seen.add(category);
+    out.push({ category, amount: a });
+  }
+  return { v: 1, budgets: ordered(out) };
+}
+
+/**
+ * Sets the budget for one category, replacing any existing one. An unknown category or an
+ * amount that is not above zero returns the state unchanged (the form validates before calling).
+ */
+export function upsertBudget(state: BudgetsState, category: Category, amount: number): BudgetsState {
+  const a = normaliseAmount(amount);
+  if (!isCategory(category) || a === null) return state;
+  const rest = state.budgets.filter((b) => b.category !== category);
+  return { v: 1, budgets: ordered([...rest, { category, amount: a }]) };
+}
+
+/** Drops the budget for one category. A category without a budget is a no-op. */
+export function removeBudget(state: BudgetsState, category: Category): BudgetsState {
+  return { v: 1, budgets: state.budgets.filter((b) => b.category !== category) };
+}
+
+/** Sum of every monthly budget, SGD. */
+export function totalBudgeted(state: BudgetsState): number {
+  return cents(state.budgets.reduce((sum, b) => sum + b.amount, 0));
+}
+
+/** This month's spend per category as a lookup. Categories with nothing spent are absent. */
+function spentMap(receipts: readonly Receipt[], today: Date): Map<Category, number> {
+  return new Map(monthCategoryBreakdown(receipts, today).map((t: CategoryTotal) => [t.category, t.amount]));
+}
+
+/**
+ * One row per budgeted category, in display order. `spent` is this month's receipts in that
+ * category (0 if none). `progress` is clamped to [0, 1] so an over-budget bar stops at full.
+ */
+export function categoryRows(state: BudgetsState, receipts: readonly Receipt[], today: Date): BudgetRow[] {
+  const spent = spentMap(receipts, today);
+  return state.budgets.map((b) => {
+    const s = spent.get(b.category) ?? 0;
+    const progress = b.amount > 0 ? Math.min(1, Math.max(0, s / b.amount)) : 0;
+    return {
+      category: b.category,
+      budget: b.amount,
+      spent: s,
+      remaining: cents(b.amount - s),
+      over: s > b.amount,
+      progress,
+    };
+  });
+}
+
+/**
+ * Whole-month figures: total budgeted against total spent this month (all categories, including
+ * unbudgeted ones, so the summary matches the Receipt Tracker's month total).
+ */
+export function budgetSummary(state: BudgetsState, receipts: readonly Receipt[], today: Date): BudgetSummary {
+  const budgeted = totalBudgeted(state);
+  const spent = monthTotal(receipts, today);
+  const over = spent > budgeted;
+  return {
+    budgeted,
+    spent,
+    remaining: cents(budgeted - spent),
+    over,
+    overBy: over ? cents(spent - budgeted) : 0,
+  };
+}
+
+/**
+ * Categories with spending this month but no budget, largest first (the breakdown order).
+ * Categories with zero spend are omitted.
+ */
+export function unbudgetedSpending(state: BudgetsState, receipts: readonly Receipt[], today: Date): CategoryTotal[] {
+  const budgeted = new Set<Category>(state.budgets.map((b) => b.category));
+  return monthCategoryBreakdown(receipts, today).filter((t) => !budgeted.has(t.category));
+}
+
+/** Categories that do not have a budget yet, in display order. For the add picker. */
+export function availableCategories(state: BudgetsState): Category[] {
+  const budgeted = new Set<Category>(state.budgets.map((b) => b.category));
+  return CATEGORIES.filter((c) => !budgeted.has(c));
+}
