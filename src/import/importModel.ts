@@ -7,10 +7,13 @@ import type { BankTxn } from './dbsMap';
 import type { Category, Receipt } from '../receipts/receiptsModel';
 
 export interface ImportDraft {
+  /** Set when the source already carries a receipt id (JSON import). CSV drafts leave it unset. */
+  id?: string;
   merchant: string;
   date: string;
   amount: number;
   category: Category;
+  note?: string;
 }
 
 const MAX_MERCHANT = 80;
