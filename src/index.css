@@ -116,7 +116,7 @@
   --color-slate-300: #353b4f;
   --color-slate-400: #8f97ab;
   --color-slate-500: #bec4d3;
-  --color-slate-600: #c3c9d7;
+  --color-slate-600: #ccd2de;
   /* (slate-500 #bec4d3 is the tile-label colour too: >=6.5:1 on every tile tint, and >=4.5:1 even
      where the page glow sits behind bare text.) */
   --color-slate-700: #d6dae5;
