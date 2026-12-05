@@ -1,23 +1,44 @@
+import { MoreHorizontal, Plus } from 'lucide-react';
+import { useState } from 'react';
 import {
   BUCKETS,
   GENERAL_SAVINGS_ID,
+  addCategory,
+  assignRest,
+  assignTo,
   budgetSummary,
+  defaultBudget,
+  deleteCategory,
   monthlyIncome,
+  setTargets,
   sinkingFundRows,
+  updateCategory,
+  type BudgetCategory,
   type BudgetState,
   type BudgetSummary,
   type Bucket,
+  type CategoryInput,
+  type Targets,
 } from '../../budget/budgetModel';
-import { bucketRows, categoryIcon, formatSGD, initialOpenBuckets, type BucketRow } from '../../budget/budgetView';
+import { bucketRows, categoryIcon, draftToInput, dueSoon, formatSGD, initialOpenBuckets, type BucketRow, type CategoryDraft } from '../../budget/budgetView';
 import { normalisePayDay } from '../../budget/dashboardModel';
-import { MONTH_ABBR } from '../../budget/goalModel';
+import { fixGoal, MONTH_ABBR, type GoalState } from '../../budget/goalModel';
 import { ModuleHeader } from '../ModuleHeader';
+import { btnOutline } from '../ui';
+import { AssignBar } from './AssignBar';
+import { BottomSheet } from './BottomSheet';
 import { BucketCard } from './BucketCard';
 import { BudgetSkeleton } from './BudgetSkeleton';
+import { CategorySheet } from './CategorySheet';
+import { destinationsFor, DestinationSheet } from './DestinationSheet';
+import { DueSoonCard } from './DueSoonCard';
 import { GoalRow } from './GoalRow';
+import { GoalSheet } from './GoalSheet';
 import { ItemRow } from './ItemRow';
 import { PlanHero } from './PlanHero';
 import { SinkingFundsRow } from './SinkingFundsRow';
+import { TargetsSheet } from './TargetsSheet';
+import { UndoToast } from './UndoToast';
 import { useBudgetStore, type BudgetData } from './useBudgetStore';
 
 /**
@@ -27,19 +48,31 @@ import { useBudgetStore, type BudgetData } from './useBudgetStore';
 export function BudgetPage() {
   const data = useBudgetStore();
   return (
-    <div className="app-bg min-h-screen bg-page text-slate-900">
+    <div className="app-bg min-h-screen bg-page pb-40 text-slate-900 lg:pb-10">
       <ModuleHeader title="Budgeting" blurb="Plan your monthly budget" />
-      <main aria-labelledby="view-title" className="mx-auto max-w-2xl space-y-3 overflow-x-clip px-4 pt-4 pb-10 sm:px-6 sm:pt-6">
+      <main aria-labelledby="view-title" className="mx-auto max-w-2xl space-y-3 overflow-x-clip px-4 pt-4 sm:px-6 sm:pt-6">
         {data.ready ? <Plan data={data} /> : <BudgetSkeleton />}
       </main>
     </div>
   );
 }
 
-/** Meta line and monthly amount for one category row. Yearly rows show their annual cost and due month. */
-function categoryMeta(state: BudgetState, id: string): string {
-  const c = state.categories.find((x) => x.id === id);
-  if (!c) return '';
+/** Sheets the page can have open. Null: none. */
+type Sheet =
+  | { kind: 'category'; id: string | null; bucket: Bucket }
+  | { kind: 'goal' }
+  | { kind: 'targets' }
+  | { kind: 'destinations'; amount: number }
+  | { kind: 'reset' };
+
+/** A one-shot confirmation with its own Undo: restores the previous budget and goal together. */
+interface Toast {
+  message: string;
+  undo: () => void;
+}
+
+/** The meta line for a category row: yearly rows show the annual cost and due month. */
+function categoryMeta(c: BudgetCategory): string {
   if (c.id === GENERAL_SAVINGS_ID) return 'Unassigned money lands here';
   if (c.yearly && c.annualAmount !== undefined && c.dueMonth !== undefined) {
     return `${formatSGD(c.annualAmount)}/yr · due ${MONTH_ABBR[c.dueMonth - 1]}`;
@@ -48,13 +81,75 @@ function categoryMeta(state: BudgetState, id: string): string {
 }
 
 function Plan({ data }: { data: BudgetData }) {
-  const { budget, goal, config, form, subscriptions, subscriptionsTotal, today } = data;
+  const { budget, goal, config, form, subscriptions, subscriptionsTotal, today, commit } = data;
   const income = monthlyIncome(form, config);
   const summary: BudgetSummary = budgetSummary(budget, subscriptionsTotal, goal, income);
   const open = initialOpenBuckets(summary);
   const yearlyNeeds = new Set(budget.categories.filter((c) => c.yearly && c.bucket === 'needs').map((c) => c.id));
   const funds = sinkingFundRows(budget, today).filter((r) => yearlyNeeds.has(r.id));
   const subs = { amount: summary.subscriptions, count: subscriptions.length };
+  const due = dueSoon(subscriptions, today);
+
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  /** Applies a model change, remembering the previous budget and goal so one Undo restores both. */
+  const apply = (next: { budget: BudgetState; goal: GoalState | null }, message: string | null) => {
+    const prev = { budget, goal };
+    commit(next);
+    setToast(message ? { message, undo: () => { commit(prev); setToast(null); } } : null);
+  };
+
+  const sendToSavings = () => {
+    const r = assignRest(budget, goal, summary.unassigned, today);
+    if (r.movedToGoal + r.movedToGeneral <= 0) return;
+    apply({ budget: r.state, goal: r.goal }, `Moved ${formatSGD(summary.unassigned)} to Savings`);
+  };
+
+  const pickDestination = (id: string) => {
+    if (sheet?.kind !== 'destinations') return;
+    const amount = sheet.amount;
+    const r = assignTo(budget, goal, amount, id);
+    setSheet(null);
+    // assignTo returns the same references when it cannot apply (no goal, yearly or unknown target).
+    if (r.state === budget && r.goal === goal) return;
+    const label = id === 'goal' ? 'your goal' : budget.categories.find((c) => c.id === id)?.name ?? 'Savings';
+    apply({ budget: r.state, goal: r.goal }, `Moved ${formatSGD(amount)} to ${label}`);
+  };
+
+  const saveCategory = (draft: CategoryDraft, id: string | null) => {
+    const input: CategoryInput | null = draftToInput(draft);
+    if (input === null) return;
+    const next = id ? updateCategory(budget, id, input) : addCategory(budget, input);
+    setSheet(null);
+    commit({ budget: next, goal });
+  };
+
+  const removeCategory = (id: string) => {
+    const c = budget.categories.find((x) => x.id === id);
+    setSheet(null);
+    if (!c) return;
+    apply({ budget: deleteCategory(budget, id), goal }, `${c.name} removed`);
+  };
+
+  const fixGoalNow = () => {
+    if (goal === null) return;
+    apply({ budget, goal: fixGoal(goal, today) }, 'Savings contribution set to what the goal needs');
+  };
+
+  const saveTargets = (t: Targets) => {
+    setSheet(null);
+    commit({ budget: setTargets(budget, t), goal });
+  };
+
+  const resetDefaults = () => {
+    setSheet(null);
+    apply({ budget: defaultBudget(), goal }, 'Reset to the default categories and targets');
+  };
+
+  const openSheetFor = (c: BudgetCategory) => setSheet({ kind: 'category', id: c.id, bucket: c.bucket });
+  const editingCategory = sheet?.kind === 'category' && sheet.id ? budget.categories.find((c) => c.id === sheet.id) ?? null : null;
 
   const renderRow = (bucket: Bucket, row: BucketRow) => {
     if (row.kind === 'subscriptions') {
@@ -70,7 +165,7 @@ function Plan({ data }: { data: BudgetData }) {
       );
     }
     if (row.kind === 'sinking') {
-      return <SinkingFundsRow key="sinking" funds={funds} monthly={row.monthly} />;
+      return <SinkingFundsRow key="sinking" funds={funds} monthly={row.monthly} onEditFund={(id) => setSheet({ kind: 'category', id, bucket: 'needs' })} />;
     }
     const c = row.category;
     return (
@@ -79,21 +174,136 @@ function Plan({ data }: { data: BudgetData }) {
         icon={categoryIcon(c.name, c.bucket)}
         bucket={bucket}
         name={c.name}
-        meta={categoryMeta(budget, c.id)}
+        meta={categoryMeta(c)}
         amount={formatSGD(c.amount)}
+        onPress={() => openSheetFor(c)}
       />
     );
   };
 
   return (
     <>
+      <div className="flex items-center justify-between gap-2">
+        <span className="sr-only" id="view-title">Budgeting</span>
+        <div className="relative ml-auto">
+          <button
+            type="button"
+            aria-label="Budget options"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+            className="grid min-h-11 min-w-11 place-items-center rounded-full text-slate-600 transition duration-150 ease-out hover:bg-slate-100 active:scale-[0.97]"
+          >
+            <MoreHorizontal size={20} strokeWidth={1.75} aria-hidden />
+          </button>
+          {menuOpen && (
+            <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-surface p-1 shadow-lg">
+              <button
+                role="menuitem"
+                type="button"
+                className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setSheet({ kind: 'targets' });
+                }}
+              >
+                Edit targets
+              </button>
+              <button
+                role="menuitem"
+                type="button"
+                className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-bad hover:bg-bad-bg"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setSheet({ kind: 'reset' });
+                }}
+              >
+                Reset to defaults
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
       <PlanHero summary={summary} today={today} payDay={normalisePayDay(config.payDay)} />
+
+      <DueSoonCard due={due} />
+
       {BUCKETS.map((bucket) => (
-        <BucketCard key={bucket} bucket={bucket} summary={summary.buckets[bucket]} defaultOpen={open[bucket]}>
-          {bucket === 'savings' && <GoalRow goal={goal} today={today} />}
+        <BucketCard key={bucket} id={`bucket-${bucket}`} bucket={bucket} summary={summary.buckets[bucket]} defaultOpen={open[bucket]}>
+          {bucket === 'savings' && (
+            <GoalRow goal={goal} today={today} onEdit={() => setSheet({ kind: 'goal' })} onFix={fixGoalNow} />
+          )}
           {bucketRows(budget, bucket, subs).map((row) => renderRow(bucket, row))}
+          <li className="py-2">
+            <button
+              type="button"
+              onClick={() => setSheet({ kind: 'category', id: null, bucket })}
+              className="flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-accent text-sm font-medium text-accent transition duration-150 ease-out hover:bg-accent-bg active:scale-[0.99]"
+            >
+              <Plus size={16} strokeWidth={1.75} aria-hidden />
+              Add category
+            </button>
+          </li>
         </BucketCard>
       ))}
+
+      <AssignBar
+        summary={summary}
+        onSend={sendToSavings}
+        onPick={() => setSheet({ kind: 'destinations', amount: summary.unassigned })}
+        onReview={(bucket) => {
+          if (bucket) document.getElementById(`bucket-${bucket}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          else window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
+      {toast && <UndoToast key={toast.message} message={toast.message} onUndo={toast.undo} onExpire={() => setToast(null)} />}
+
+      {sheet?.kind === 'category' && (
+        <CategorySheet
+          category={editingCategory}
+          bucket={sheet.bucket}
+          takenNames={budget.categories.filter((c) => c.id !== sheet.id).map((c) => c.name)}
+          onSave={(d) => saveCategory(d, sheet.id)}
+          onDelete={sheet.id ? () => removeCategory(sheet.id as string) : undefined}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet?.kind === 'goal' && (
+        <GoalSheet
+          goal={goal}
+          today={today}
+          onSave={(next) => {
+            setSheet(null);
+            commit({ budget, goal: next });
+          }}
+          onRemove={() => {
+            setSheet(null);
+            apply({ budget, goal: null }, 'Savings goal removed');
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet?.kind === 'targets' && <TargetsSheet targets={budget.targets} onSave={saveTargets} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'destinations' && (
+        <DestinationSheet amount={sheet.amount} destinations={destinationsFor(budget, goal)} onPick={pickDestination} onClose={() => setSheet(null)} />
+      )}
+      {sheet?.kind === 'reset' && (
+        <BottomSheet title="Reset to defaults?" onClose={() => setSheet(null)}>
+          <p className="text-sm text-slate-600">
+            This replaces your categories and targets with the defaults. Your savings goal is kept. Your Pay and Subscriptions data is not changed.
+          </p>
+          <div className="mt-5 flex gap-2">
+            <button type="button" onClick={resetDefaults} className="min-h-11 flex-1 rounded-xl bg-bad-bg px-4 text-sm font-semibold text-bad">
+              Reset
+            </button>
+            <button type="button" onClick={() => setSheet(null)} className={`${btnOutline} min-h-11`}>
+              Cancel
+            </button>
+          </div>
+        </BottomSheet>
+      )}
     </>
   );
 }

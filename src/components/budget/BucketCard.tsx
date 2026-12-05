@@ -24,7 +24,8 @@ const PILL: Record<'bad' | 'sat' | 'good' | 'muted', string> = {
  * and the rows when open. Starts open when the bucket is off target; the tap target is the whole
  * header, at least 44px tall.
  */
-export function BucketCard({ bucket, summary, defaultOpen, children }: {
+export function BucketCard({ id, bucket, summary, defaultOpen, children }: {
+  id: string;
   bucket: Bucket;
   summary: BucketSummary;
   defaultOpen: boolean;
@@ -39,6 +40,7 @@ export function BucketCard({ bucket, summary, defaultOpen, children }: {
 
   return (
     <section
+      id={id}
       className={`min-w-0 overflow-hidden rounded-xl border border-card-border border-l-4 bg-surface shadow-[var(--shadow-card)] ${over ? 'border-l-bad' : tone.edge}`}
     >
       <button
