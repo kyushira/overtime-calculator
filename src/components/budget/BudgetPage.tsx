@@ -150,14 +150,26 @@ export function BudgetPage() {
               </div>
             )}
           </div>
-          <div className="mt-4 min-w-0 border-t border-slate-900/10 pt-3">
-            <div className="text-[13px] font-medium text-slate-700">Left after spending</div>
-            <div
-              className={`mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] sm:text-2xl ${
-                summary.leftAfterSpending < 0 ? 'text-bad' : 'text-slate-900'
-              }`}
-            >
-              {money(summary.leftAfterSpending)}
+          <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-900/10 pt-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium text-slate-700">Left after spending</div>
+              <div
+                className={`mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] sm:text-2xl ${
+                  summary.leftAfterSpending < 0 ? 'text-bad' : 'text-slate-900'
+                }`}
+              >
+                {money(summary.leftAfterSpending)}
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium text-slate-700">Savings rate</div>
+              <div
+                className={`mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] sm:text-2xl ${
+                  summary.savingsRate === null ? 'text-slate-500' : summary.savingsRate < 0 ? 'text-bad' : 'text-good'
+                }`}
+              >
+                {summary.savingsRate === null ? '—' : `${(summary.savingsRate * 100).toFixed(0)}%`}
+              </div>
             </div>
           </div>
         </section>
