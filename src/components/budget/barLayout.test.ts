@@ -46,6 +46,12 @@ describe('assign bar and lifted undo toast', () => {
     expect(desktopPx(BUDGET_SCROLL_PAD.split('pb-').join('bottom-'))).toBe(barVisibleBottom + ASSIGN_BAR_HEIGHT_PX + BAR_CLEARANCE_PX);
   });
 
+  it('scroll padding is 208px mobile (13rem) and 152px desktop (9.5rem) at 80px clearance', () => {
+    expect(BUDGET_SCROLL_PAD).toBe('pb-[calc(13rem+env(safe-area-inset-bottom))] lg:pb-[9.5rem]');
+    expect(mobileRem(BUDGET_SCROLL_PAD.split('pb-').join('bottom-'))).toBe(208);
+    expect(desktopPx(BUDGET_SCROLL_PAD.split('pb-').join('bottom-'))).toBe(152);
+  });
+
   it('both cancel the parent space-y margin', () => {
     expect(ASSIGN_BAR_POSITION.split(' ')).toContain('mb-0');
     expect(UNDO_LIFTED_POSITION.split(' ')).toContain('mb-0');

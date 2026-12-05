@@ -23,15 +23,15 @@ export const ASSIGN_BAR_POSITION = 'mb-0 bottom-[calc(4.5rem+env(safe-area-inset
 export const UNDO_LIFTED_POSITION = 'mb-0 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] lg:bottom-[5rem]';
 
 /** Clear space the assign bar keeps above the last content row. */
-export const BAR_CLEARANCE_PX = 16;
+export const BAR_CLEARANCE_PX = 80;
 
 /**
  * Bottom padding for the Budgeting scroll content, so the last row ends at least BAR_CLEARANCE_PX
- * above the bar's visible top when scrolled to the bottom. Mobile: 4.5rem nav + 56px bar + 16px
- * clearance + safe-area inset = 9rem + env. Desktop: the bar box's lg:pb-4 (16px) + 56px row +
- * 16px clearance = 88px = 5.5rem.
+ * above the bar's visible top when scrolled to the bottom. Mobile: 4.5rem nav + 56px bar + 80px
+ * clearance + safe-area inset = 13rem + env (72 + 56 + 80 = 208px). Desktop: the bar box's lg:pb-4
+ * (16px) + 56px row + 80px clearance = 152px = 9.5rem.
  */
-export const BUDGET_SCROLL_PAD = 'pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-[5.5rem]';
+export const BUDGET_SCROLL_PAD = 'pb-[calc(13rem+env(safe-area-inset-bottom))] lg:pb-[9.5rem]';
 
 /** Undo toast at rest, above the bottom nav (mobile) or at the desktop edge. */
 export const UNDO_REST_POSITION = 'mb-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6';
