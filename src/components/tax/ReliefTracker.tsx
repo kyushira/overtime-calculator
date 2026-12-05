@@ -1,7 +1,7 @@
 import type { ReliefId } from '../../tax';
 import { money, moneyWhole } from '../../utils/format';
 import { Card } from '../ui';
-import { percent } from './fields';
+import { percent } from '../amount/fields';
 import { ReliefRow } from './ReliefRow';
 import type { EntryState, TaxView } from './taxModel';
 

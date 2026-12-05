@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { validateDraft, type AccountDraft, type DraftErrors } from '../../savings/savingsModel';
-import { AmountInput } from '../tax/AmountInput';
+import { AmountInput } from '../amount/AmountInput';
 import { btnGhost, btnPrimary, Field, inputClass, NumInput } from '../ui';
 
 interface Props {

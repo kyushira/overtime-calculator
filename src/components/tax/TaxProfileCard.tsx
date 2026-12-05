@@ -1,7 +1,7 @@
 import { incomeYearForYa, type Residency, type YA } from '../../tax';
 import { Card, Field, inputClass, NumInput, Segmented } from '../ui';
-import { parseNumber } from './fields';
-import { AmountInput } from './AmountInput';
+import { parseNumber } from '../amount/fields';
+import { AmountInput } from '../amount/AmountInput';
 import type { TaxState } from './taxModel';
 
 interface Props {

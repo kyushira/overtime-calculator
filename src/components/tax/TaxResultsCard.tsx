@@ -1,6 +1,6 @@
 import { money } from '../../utils/format';
 import { Card } from '../ui';
-import { percent, percentOneDp } from './fields';
+import { percent, percentOneDp } from '../amount/fields';
 import type { TaxView } from './taxModel';
 
 interface Props {

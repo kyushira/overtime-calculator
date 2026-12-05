@@ -2,7 +2,7 @@ import { Minus, Plus } from 'lucide-react';
 import type { ReliefId } from '../../tax';
 import { money, moneyWhole } from '../../utils/format';
 import { btnOutline, Badge, Field } from '../ui';
-import { AmountInput } from './AmountInput';
+import { AmountInput } from '../amount/AmountInput';
 import type { EntryState, TaxRow } from './taxModel';
 
 interface Props {

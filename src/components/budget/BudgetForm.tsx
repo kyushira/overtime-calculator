@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { BudgetEntry } from '../../budget/budgetModel';
 import type { Category } from '../../receipts/receiptsModel';
-import { AmountInput } from '../tax/AmountInput';
+import { AmountInput } from '../amount/AmountInput';
 import { Field, btnGhost, btnPrimary, inputClass } from '../ui';
 
 interface Props {

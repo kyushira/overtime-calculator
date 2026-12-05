@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { AmountInput } from '../tax/AmountInput';
+import { AmountInput } from '../amount/AmountInput';
 import { Field, btnGhost, btnPrimary, Card, inputClass, Segmented } from '../ui';
 import { isoDayNumber, toIsoDate } from '../../subscriptions/subscriptionsModel';
 import type { HealthItem, HealthType } from '../../health/healthModel';
