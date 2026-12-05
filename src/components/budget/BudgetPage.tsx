@@ -39,6 +39,7 @@ import { ModuleHeader } from '../ModuleHeader';
 import { RenewalList } from './DueSoonCard';
 import { btnOutline } from '../ui';
 import { AssignBar } from './AssignBar';
+import { BUDGET_SCROLL_PAD } from './barLayout';
 import { BottomSheet } from './BottomSheet';
 import { BucketCard } from './BucketCard';
 import { BudgetSkeleton } from './BudgetSkeleton';
@@ -61,7 +62,7 @@ import { useBudgetStore, type BudgetData } from './useBudgetStore';
 export function BudgetPage() {
   const data = useBudgetStore();
   return (
-    <div className="app-bg min-h-screen bg-page pb-40 text-slate-900 lg:pb-10">
+    <div className={`app-bg min-h-screen bg-page text-slate-900 ${BUDGET_SCROLL_PAD}`}>
       <ModuleHeader title="Budgeting" blurb="Plan your monthly budget" />
       <main aria-labelledby="view-title" className="mx-auto max-w-2xl space-y-3 overflow-x-clip px-4 pt-4 sm:px-6 sm:pt-6">
         {data.ready ? <Plan data={data} /> : <BudgetSkeleton />}

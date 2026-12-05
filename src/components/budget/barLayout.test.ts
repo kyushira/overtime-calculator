@@ -3,6 +3,8 @@ import {
   ASSIGN_BAR_DESKTOP_PAD_PX,
   ASSIGN_BAR_HEIGHT_PX,
   ASSIGN_BAR_POSITION,
+  BAR_CLEARANCE_PX,
+  BUDGET_SCROLL_PAD,
   TOAST_GAP_PX,
   UNDO_LIFTED_POSITION,
 } from './barLayout';
@@ -32,6 +34,16 @@ describe('assign bar and lifted undo toast', () => {
   it('lifted toast bottom is the bar visible top plus the gap, on desktop', () => {
     const barVisibleBottom = ASSIGN_BAR_DESKTOP_PAD_PX;
     expect(desktopPx(UNDO_LIFTED_POSITION)).toBe(barVisibleBottom + ASSIGN_BAR_HEIGHT_PX + TOAST_GAP_PX);
+  });
+
+  it('scroll padding keeps the last row clear of the bar on mobile', () => {
+    const barVisibleBottom = mobileRem(ASSIGN_BAR_POSITION);
+    expect(mobileRem(BUDGET_SCROLL_PAD.split('pb-').join('bottom-'))).toBe(barVisibleBottom + ASSIGN_BAR_HEIGHT_PX + BAR_CLEARANCE_PX);
+  });
+
+  it('scroll padding keeps the last row clear of the bar on desktop', () => {
+    const barVisibleBottom = ASSIGN_BAR_DESKTOP_PAD_PX;
+    expect(desktopPx(BUDGET_SCROLL_PAD.split('pb-').join('bottom-'))).toBe(barVisibleBottom + ASSIGN_BAR_HEIGHT_PX + BAR_CLEARANCE_PX);
   });
 
   it('both cancel the parent space-y margin', () => {
