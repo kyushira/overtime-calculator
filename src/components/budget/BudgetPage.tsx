@@ -26,6 +26,7 @@ import { BudgetForm } from './BudgetForm';
 import { BudgetKpis } from './BudgetKpis';
 import { BudgetRow, SubscriptionsRow } from './BudgetRow';
 import { SpendDonutCard } from './SpendDonutCard';
+import { UpcomingRenewalsCard } from './UpcomingRenewalsCard';
 
 const EMPTY: BudgetsState = emptyBudgets();
 
@@ -107,6 +108,8 @@ export function BudgetPage() {
         />
 
         <SpendDonutCard budgets={budgets} subscriptionsTotal={subscriptionsTotal} income={summary.income} />
+
+        <UpcomingRenewalsCard subscriptions={subscriptions} today={today} />
 
         <Card
           index={1}
