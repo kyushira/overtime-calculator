@@ -13,22 +13,13 @@ export interface TileTint {
 
 const BLUE: TileTint = { fill: 'bg-tile-blue', glow: 'shadow-[var(--shadow-glow-blue)]' };
 const MINT: TileTint = { fill: 'bg-tile-mint', glow: 'shadow-[var(--shadow-glow-mint)]' };
-const LAV: TileTint = { fill: 'bg-tile-lav', glow: 'shadow-[var(--shadow-glow-lav)]' };
-const PEACH: TileTint = { fill: 'bg-tile-peach', glow: 'shadow-[var(--shadow-glow-peach)]' };
 
 /** Keyed by module id (see modules.ts). */
 export const TILE_TINTS: Record<string, TileTint> = {
   pay: MINT,
   car: BLUE,
-  tax: LAV,
-  savings: MINT,
-  loans: BLUE,
-  sinking: LAV,
-  'credit-card': PEACH,
-  subscriptions: BLUE,
-  health: PEACH,
-  receipts: LAV,
   budget: BLUE,
+  subscriptions: BLUE,
 };
 
 /** Tint for a module id; falls back to blue for an unknown id. */

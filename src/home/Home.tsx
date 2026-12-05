@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, Car, CreditCard, FileText, HeartPulse, Landmark, Layers, PieChart, PiggyBank, Repeat, ScanLine, Wallet, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Car, PieChart, Repeat, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
@@ -12,15 +12,8 @@ import { tileTint } from './tints';
 const ICONS: Record<ModuleIconName, LucideIcon> = {
   Wallet,
   Car,
-  FileText,
-  PiggyBank,
-  Landmark,
-  Layers,
-  CreditCard,
   Repeat,
-  HeartPulse,
   PieChart,
-  ScanLine,
 };
 
 /** Shared by the icon tile and the title so a coming-soon row dims both together. */
