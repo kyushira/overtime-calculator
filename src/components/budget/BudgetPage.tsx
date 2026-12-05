@@ -36,6 +36,7 @@ import {
 import { normalisePayDay } from '../../budget/dashboardModel';
 import { fixGoal, MONTH_ABBR, type GoalState } from '../../budget/goalModel';
 import { ModuleHeader } from '../ModuleHeader';
+import { RenewalList } from './DueSoonCard';
 import { btnOutline } from '../ui';
 import { AssignBar } from './AssignBar';
 import { BottomSheet } from './BottomSheet';
@@ -106,7 +107,35 @@ function Plan({ data }: { data: BudgetData }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subsOpen, setSubsOpen] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const menuPanel = useRef<HTMLDivElement>(null);
   const toastSeq = useRef(0);
+
+  /**
+   * The ⋯ menu: first item focused on open; Escape or an outside tap closes it, and Escape
+   * returns focus to the trigger so keyboard users are not dropped at the top of the page.
+   */
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuPanel.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuTrigger.current?.focus();
+    };
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (menuPanel.current?.contains(target) || menuTrigger.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [menuOpen]);
   const barVisible = assignBarState(summary).kind !== 'hidden';
 
   /** Open state lives here so the page can open a bucket itself (off-target transition, Review). */
@@ -193,6 +222,7 @@ function Plan({ data }: { data: BudgetData }) {
 
   const renderRow = (bucket: Bucket, row: BucketRow) => {
     if (row.kind === 'subscriptions') {
+      // Read-only here: the renewals are listed, edited on the Subscriptions page.
       return (
         <ItemRow
           key="subscriptions"
@@ -201,7 +231,20 @@ function Plan({ data }: { data: BudgetData }) {
           name="Subscriptions"
           meta={`${row.count} active · from Subscriptions`}
           amount={formatSGD(row.amount)}
-        />
+          onPress={() => setSubsOpen((o) => !o)}
+          expanded={subsOpen}
+          panelId="subscriptions-renewals"
+        >
+          {subsOpen && (
+            <div id="subscriptions-renewals">
+              {due.count === 0 ? (
+                <p className="mb-2 rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-500">No renewals in 30 days</p>
+              ) : (
+                <RenewalList items={due.items} />
+              )}
+            </div>
+          )}
+        </ItemRow>
       );
     }
     if (row.kind === 'sinking') {
@@ -227,6 +270,7 @@ function Plan({ data }: { data: BudgetData }) {
         <span className="sr-only" id="view-title">Budgeting</span>
         <div className="relative ml-auto">
           <button
+            ref={menuTrigger}
             type="button"
             aria-label="Budget options"
             aria-haspopup="menu"
@@ -237,7 +281,7 @@ function Plan({ data }: { data: BudgetData }) {
             <MoreHorizontal size={20} strokeWidth={1.75} aria-hidden />
           </button>
           {menuOpen && (
-            <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-surface p-1 shadow-lg">
+            <div ref={menuPanel} role="menu" className="absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-surface p-1 shadow-lg">
               <button
                 role="menuitem"
                 type="button"
