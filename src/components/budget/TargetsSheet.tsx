@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { BUCKETS, DEFAULT_TARGETS, type Bucket, type Targets } from '../../budget/budgetModel';
+import { BUCKET_LABEL, BUCKETS, DEFAULT_TARGETS, type Bucket, type Targets } from '../../budget/budgetModel';
 import { targetsFromDraft } from '../../budget/budgetView';
 import { btnOutline, btnPrimary } from '../ui';
 import { BottomSheet } from './BottomSheet';
-
-const LABEL: Record<Bucket, string> = { needs: 'Needs', wants: 'Wants', savings: 'Savings' };
 
 /**
  * Editable 50/30/20. Three whole numbers that must total 100; Save stays disabled until they do.
@@ -29,7 +27,7 @@ export function TargetsSheet({ targets, onSave, onClose }: { targets: Targets; o
       >
         {BUCKETS.map((b) => (
           <label key={b} className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium text-slate-700">
-            {LABEL[b]}
+            {BUCKET_LABEL[b]}
             <span className="flex items-center gap-1">
               <input
                 type="number"

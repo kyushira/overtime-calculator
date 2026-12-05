@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { GENERAL_SAVINGS_ID, NAME_MAX, type Bucket, type BudgetCategory } from '../../budget/budgetModel';
+import { BUCKET_LABEL, GENERAL_SAVINGS_ID, NAME_MAX, type Bucket, type BudgetCategory } from '../../budget/budgetModel';
+import { BUCKET_TONE } from '../../budget/budgetTones';
 import { draftMonthly, draftToInput, newCategoryDraft, draftFromCategory, formatSGD, type CategoryDraft } from '../../budget/budgetView';
 import { MONTH_ABBR } from '../../budget/goalModel';
 import { btnOutline, btnPrimary } from '../ui';
 import { BottomSheet } from './BottomSheet';
-import { BUCKET_TONE } from './BucketCard';
 
 export interface CategorySheetProps {
   /** The category being edited, or null to add one. */
@@ -86,7 +86,7 @@ export function CategorySheet({ category, bucket, takenNames, onSave, onDelete, 
                       on ? `${BUCKET_TONE[b].chip} border-transparent` : 'border-slate-200 text-slate-600'
                     }`}
                   >
-                    {BUCKET_TONE[b].title}
+                    {BUCKET_LABEL[b]}
                   </button>
                 );
               })}

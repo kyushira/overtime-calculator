@@ -120,13 +120,26 @@ export function bucketRows(state: BudgetState, bucket: Bucket, subs: { amount: n
   return cats.map((category) => ({ kind: 'category', category }));
 }
 
-/** Buckets that are off target start open; the rest start collapsed. */
-export function initialOpenBuckets(summary: BudgetSummary): Record<Bucket, boolean> {
+/** Each bucket's off-target flag, keyed by bucket. */
+export function offTargetFlags(summary: BudgetSummary): Record<Bucket, boolean> {
   return {
     needs: summary.buckets.needs.offTarget,
     wants: summary.buckets.wants.offTarget,
     savings: summary.buckets.savings.offTarget,
   };
+}
+
+/** Buckets that are off target start open; the rest start collapsed. */
+export function initialOpenBuckets(summary: BudgetSummary): Record<Bucket, boolean> {
+  return offTargetFlags(summary);
+}
+
+/**
+ * Buckets that became off target since `prev`, i.e. the transition only. The page opens these once;
+ * a bucket that stays off target is not re-opened, so a user who closed it keeps it closed.
+ */
+export function newlyOffTarget(prev: Record<Bucket, boolean>, summary: BudgetSummary): Bucket[] {
+  return BUCKETS.filter((b) => summary.buckets[b].offTarget && !prev[b]);
 }
 
 /** Pill tone for a bucket's delta. Text always comes from deltaPillText, so colour is never alone. */

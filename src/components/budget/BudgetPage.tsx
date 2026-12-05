@@ -1,5 +1,5 @@
 import { MoreHorizontal, Plus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BUCKETS,
   GENERAL_SAVINGS_ID,
@@ -20,7 +20,19 @@ import {
   type CategoryInput,
   type Targets,
 } from '../../budget/budgetModel';
-import { assignBarState, bucketRows, categoryIcon, draftToInput, dueSoon, formatSGD, initialOpenBuckets, type BucketRow, type CategoryDraft } from '../../budget/budgetView';
+import {
+  assignBarState,
+  bucketRows,
+  categoryIcon,
+  draftToInput,
+  dueSoon,
+  formatSGD,
+  initialOpenBuckets,
+  newlyOffTarget,
+  offTargetFlags,
+  type BucketRow,
+  type CategoryDraft,
+} from '../../budget/budgetView';
 import { normalisePayDay } from '../../budget/dashboardModel';
 import { fixGoal, MONTH_ABBR, type GoalState } from '../../budget/goalModel';
 import { ModuleHeader } from '../ModuleHeader';
@@ -86,7 +98,6 @@ function Plan({ data }: { data: BudgetData }) {
   const { budget, goal, config, form, subscriptions, subscriptionsTotal, today, commit } = data;
   const income = monthlyIncome(form, config);
   const summary: BudgetSummary = budgetSummary(budget, subscriptionsTotal, goal, income);
-  const open = initialOpenBuckets(summary);
   const yearlyNeeds = new Set(budget.categories.filter((c) => c.yearly && c.bucket === 'needs').map((c) => c.id));
   const funds = sinkingFundRows(budget, today).filter((r) => yearlyNeeds.has(r.id));
   const subs = { amount: summary.subscriptions, count: subscriptions.length };
@@ -97,6 +108,21 @@ function Plan({ data }: { data: BudgetData }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const toastSeq = useRef(0);
   const barVisible = assignBarState(summary).kind !== 'hidden';
+
+  /** Open state lives here so the page can open a bucket itself (off-target transition, Review). */
+  const [openBuckets, setOpenBuckets] = useState<Record<Bucket, boolean>>(() => initialOpenBuckets(summary));
+  const offTarget = useRef(offTargetFlags(summary));
+  useEffect(() => {
+    const opening = newlyOffTarget(offTarget.current, summary);
+    offTarget.current = offTargetFlags(summary);
+    if (opening.length === 0) return;
+    setOpenBuckets((o) => {
+      const next = { ...o };
+      for (const b of opening) next[b] = true;
+      return next;
+    });
+  }, [summary]);
+  const toggleBucket = (b: Bucket) => setOpenBuckets((o) => ({ ...o, [b]: !o[b] }));
 
   /**
    * Any change that is not an Undo. It supersedes the pending toast, so that toast's Undo can
@@ -241,10 +267,15 @@ function Plan({ data }: { data: BudgetData }) {
 
       <PlanHero summary={summary} today={today} payDay={normalisePayDay(config.payDay)} />
 
-      <DueSoonCard due={due} />
-
       {BUCKETS.map((bucket) => (
-        <BucketCard key={bucket} id={`bucket-${bucket}`} bucket={bucket} summary={summary.buckets[bucket]} defaultOpen={open[bucket]}>
+        <BucketCard
+          key={bucket}
+          id={`bucket-${bucket}`}
+          bucket={bucket}
+          summary={summary.buckets[bucket]}
+          open={openBuckets[bucket]}
+          onToggle={() => toggleBucket(bucket)}
+        >
           {bucket === 'savings' && (
             <GoalRow goal={goal} today={today} onEdit={() => setSheet({ kind: 'goal' })} onFix={fixGoalNow} />
           )}
@@ -262,13 +293,19 @@ function Plan({ data }: { data: BudgetData }) {
         </BucketCard>
       ))}
 
+      <DueSoonCard due={due} />
+
       <AssignBar
         summary={summary}
         onSend={sendToSavings}
         onPick={() => setSheet({ kind: 'destinations', amount: summary.unassigned })}
         onReview={(bucket) => {
-          if (bucket) document.getElementById(`bucket-${bucket}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          else window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (bucket) {
+            setOpenBuckets((o) => ({ ...o, [bucket]: true }));
+            document.getElementById(`bucket-${bucket}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
         }}
       />
 

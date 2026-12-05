@@ -1,8 +1,8 @@
 import { Bus, CalendarClock, Clapperboard, HeartPulse, PiggyBank, Receipt, Repeat, ShoppingBag, Tag, Utensils, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Bucket } from '../../budget/budgetModel';
+import { BUCKET_TONE } from '../../budget/budgetTones';
 import type { CategoryIconKey } from '../../budget/budgetView';
-import { BUCKET_TONE } from './BucketCard';
 
 const ICONS: Record<CategoryIconKey, LucideIcon> = {
   Utensils,

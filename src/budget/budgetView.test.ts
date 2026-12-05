@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addCategory,
+  BUCKETS,
   budgetSummary,
   GENERAL_SAVINGS_ID,
   defaultBudget,
@@ -27,6 +28,8 @@ import {
   initialOpenBuckets,
   miniBarFraction,
   newCategoryDraft,
+  newlyOffTarget,
+  offTargetFlags,
   parseTargetInput,
   planBar,
   planCaption,
@@ -298,6 +301,16 @@ describe('no-income plan', () => {
     expect(bar.unassigned).toEqual({ left: 0, width: 100 });
     expect(bar.ticks).toEqual([50, 80]);
     expect(assignBarState(s)).toEqual({ kind: 'hidden' });
+  });
+});
+
+describe('bucket open state', () => {
+  it('returns only buckets that are off target now and were not before', () => {
+    const s = summary(setAmount(defaultBudget(), 'food', 9000), 5000);
+    const offNow = BUCKETS.filter((b) => s.buckets[b].offTarget);
+    expect(offNow.length).toBeGreaterThan(0);
+    expect(newlyOffTarget(offTargetFlags(s), s)).toEqual([]);
+    expect(newlyOffTarget({ needs: false, wants: false, savings: false }, s)).toEqual(offNow);
   });
 });
 

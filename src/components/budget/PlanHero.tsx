@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { BUCKETS, type Bucket, type BudgetSummary } from '../../budget/budgetModel';
+import { BUCKET_LABEL, BUCKETS, type BudgetSummary } from '../../budget/budgetModel';
+import { BUCKET_TONE } from '../../budget/budgetTones';
 import { formatSGD, heroStatus, planBar, planCaption, type StatusTone } from '../../budget/budgetView';
 import { btnPrimary } from '../ui';
 
@@ -9,10 +10,6 @@ const STATUS_TEXT: Record<StatusTone, string> = {
   sat: 'text-sat',
   muted: 'text-slate-600',
 };
-
-/** Bucket colours: Needs accent, Wants sat, Savings good. */
-const SEGMENT: Record<Bucket, string> = { needs: 'bg-accent', wants: 'bg-sat', savings: 'bg-good' };
-const LABEL: Record<Bucket, string> = { needs: 'Needs', wants: 'Wants', savings: 'Saving' };
 
 function share(sharePct: number | null): string {
   return sharePct === null ? '—' : `${Math.round(sharePct)}%`;
@@ -54,7 +51,7 @@ export function PlanHero({ summary, today, payDay }: { summary: BudgetSummary; t
             bar.segments[b].width > 0 ? (
               <div
                 key={b}
-                className={`absolute inset-y-0 ${SEGMENT[b]}`}
+                className={`absolute inset-y-0 ${BUCKET_TONE[b].fill}`}
                 style={{ left: `${bar.segments[b].left}%`, width: `${bar.segments[b].width}%` }}
               />
             ) : null,
@@ -68,14 +65,18 @@ export function PlanHero({ summary, today, payDay }: { summary: BudgetSummary; t
         ))}
       </div>
 
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums text-slate-700">
-        {BUCKETS.map((b) => (
-          <li key={b} className="flex items-center gap-1.5">
-            <span aria-hidden className={`size-2 rounded-full ${SEGMENT[b]}`} />
-            {`${LABEL[b]} ${share(summary.buckets[b].sharePct)}`}
-          </li>
+      {/* One line of labels: each marked by its bucket colour, text always present. Wraps only between labels. */}
+      <p className="mt-2 text-[13px] tabular-nums text-slate-700">
+        {BUCKETS.map((b, i) => (
+          <span key={b}>
+            {i > 0 && <span aria-hidden className="mx-1.5 text-slate-400">·</span>}
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span aria-hidden className={`size-2 rounded-full ${BUCKET_TONE[b].fill}`} />
+              {`${BUCKET_LABEL[b]} ${share(summary.buckets[b].sharePct)}`}
+            </span>
+          </span>
         ))}
-      </ul>
+      </p>
     </section>
   );
 }
