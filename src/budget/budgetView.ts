@@ -11,6 +11,7 @@ import {
   NAME_MAX,
   monthlyFromAnnual,
   statusLine,
+  validateTargets,
   type Bucket,
   type BudgetCategory,
   type BudgetState,
@@ -18,6 +19,7 @@ import {
   type BucketSummary,
   type CategoryInput,
   type DeltaStatus,
+  type Targets,
 } from './budgetModel';
 import { sanitiseGoal, type GoalState } from './goalModel';
 import { UPCOMING_WINDOW_DAYS, upcoming, type Subscription, type UpcomingItem } from '../subscriptions/subscriptionsModel';
@@ -284,16 +286,44 @@ export function goalDraftFrom(goal: GoalState | null): GoalDraft {
 }
 
 /**
- * The goal as a valid GoalState, or null while the draft is incomplete. Keeps the existing
+ * The goal as a valid GoalState, or null while the draft is incomplete or invalid. Blank saved
+ * counts as 0; NaN, negative or non-finite saved amounts keep Save disabled. Keeps the existing
  * monthly contribution, so editing the goal never changes what is budgeted to it.
  */
 export function draftToGoal(d: GoalDraft, previous: GoalState | null): GoalState | null {
+  const saved = parseAmount(d.saved);
+  if (saved === null) return null;
   return sanitiseGoal({
     v: 1,
     name: d.name,
     targetAmount: Number(d.target),
     targetMonth: d.targetMonth,
-    saved: d.saved.trim() === '' ? 0 : Number(d.saved),
+    saved,
     contribution: previous?.contribution ?? 0,
   });
+}
+
+/** One typed bucket target: a whole number from 0 to 100. Blank, decimals and anything else are null. */
+export function parseTargetInput(s: string): number | null {
+  const t = s.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n <= 100 ? n : null;
+}
+
+export interface TargetsDraftResult {
+  /** Sum of the three typed values, or null while any of them is not a whole number. */
+  total: number | null;
+  /** The targets when they are valid (sum to exactly 100), else null. */
+  targets: Targets | null;
+}
+
+/** The targets sheet's three typed values as targets. Save stays disabled until the result is valid. */
+export function targetsFromDraft(vals: Record<Bucket, string>): TargetsDraftResult {
+  const needs = parseTargetInput(vals.needs);
+  const wants = parseTargetInput(vals.wants);
+  const savings = parseTargetInput(vals.savings);
+  if (needs === null || wants === null || savings === null) return { total: null, targets: null };
+  const t: Targets = { needs, wants, savings };
+  return { total: needs + wants + savings, targets: validateTargets(t) ? t : null };
 }

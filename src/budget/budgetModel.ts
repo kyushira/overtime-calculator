@@ -301,7 +301,9 @@ export function updateCategory(state: BudgetState, id: string, input: CategoryIn
   } else {
     const fields = parseFields(input, false);
     if (fields === null) return state;
-    next = { id, ...fields };
+    // The Car link is read-only and set by the Car module, never by an edit: keep the stored one.
+    const { linked: _ignored, ...rest } = fields as CategoryFields & { linked?: 'car' };
+    next = { id, ...rest, ...(current.linked ? { linked: current.linked } : {}) };
   }
   const categories = [...state.categories];
   categories[idx] = next;

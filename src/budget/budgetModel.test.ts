@@ -190,6 +190,19 @@ describe('custom categories', () => {
     expect(updateCategory(base, 'food', null as unknown as CategoryInput)).toBe(base);
   });
 
+  it('keeps the Car link when an edit changes the fund, and never sets one', () => {
+    const base = addCategory(
+      defaultBudget(),
+      { name: 'Road tax', amount: 0, bucket: 'needs', yearly: true, annualAmount: 742, dueMonth: 3, linked: 'car' },
+      'road',
+    );
+    const edited = updateCategory(base, 'road', { name: 'Road tax', amount: 0, bucket: 'needs', yearly: true, annualAmount: 800, dueMonth: 3 });
+    expect(edited.categories.find((c) => c.id === 'road')).toMatchObject({ annualAmount: 800, linked: 'car' });
+
+    const plain = updateCategory(defaultBudget(), 'food', { name: 'Food', amount: 1, bucket: 'needs', yearly: false, linked: 'car' });
+    expect(plain.categories[0]).not.toHaveProperty('linked');
+  });
+
   it('deletes a category', () => {
     const s = deleteCategory(defaultBudget(), 'food');
     expect(s.categories.map((c) => c.id)).not.toContain('food');

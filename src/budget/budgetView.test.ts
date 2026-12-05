@@ -27,8 +27,10 @@ import {
   initialOpenBuckets,
   miniBarFraction,
   newCategoryDraft,
+  parseTargetInput,
   planBar,
   planCaption,
+  targetsFromDraft,
 } from './budgetView';
 import type { GoalState } from './goalModel';
 import type { Subscription } from '../subscriptions/subscriptionsModel';
@@ -282,6 +284,51 @@ describe('category draft', () => {
   });
 });
 
+describe('no-income plan', () => {
+  it('shows the add-salary prompt, a greyed bar with only targets, and hides the assign bar', () => {
+    const s = summary(setAmount(defaultBudget(), 'food', 300), 0);
+    expect(s.status.kind).toBe('no-income');
+    expect(heroStatus(s)).toEqual({ text: 'Add your salary to start a plan', tone: 'muted' });
+    const bar = planBar(s);
+    expect(bar.segments).toEqual({
+      needs: { left: 0, width: 0 },
+      wants: { left: 0, width: 0 },
+      savings: { left: 0, width: 0 },
+    });
+    expect(bar.unassigned).toEqual({ left: 0, width: 100 });
+    expect(bar.ticks).toEqual([50, 80]);
+    expect(assignBarState(s)).toEqual({ kind: 'hidden' });
+  });
+});
+
+describe('targets draft', () => {
+  it('parses only whole numbers from 0 to 100, ignoring surrounding spaces', () => {
+    expect(parseTargetInput(' 50 ')).toBe(50);
+    expect(parseTargetInput('0')).toBe(0);
+    expect(parseTargetInput('')).toBeNull();
+    expect(parseTargetInput('   ')).toBeNull();
+    expect(parseTargetInput('12.5')).toBeNull();
+    expect(parseTargetInput('-1')).toBeNull();
+    expect(parseTargetInput('1e2')).toBeNull();
+    expect(parseTargetInput('NaN')).toBeNull();
+    expect(parseTargetInput('101')).toBeNull();
+  });
+
+  it('is valid only when all three are whole numbers that total 100', () => {
+    expect(targetsFromDraft({ needs: '60', wants: '20', savings: '20' })).toEqual({
+      total: 100,
+      targets: { needs: 60, wants: 20, savings: 20 },
+    });
+    expect(targetsFromDraft({ needs: '60', wants: '25', savings: '20' })).toEqual({ total: 105, targets: null });
+  });
+
+  it('reports no total and no targets while any value is blank or not a whole number', () => {
+    expect(targetsFromDraft({ needs: '', wants: '30', savings: '20' })).toEqual({ total: null, targets: null });
+    expect(targetsFromDraft({ needs: '50', wants: 'abc', savings: '20' })).toEqual({ total: null, targets: null });
+    expect(targetsFromDraft({ needs: '50', wants: '30.5', savings: '19.5' })).toEqual({ total: null, targets: null });
+  });
+});
+
 describe('goal view', () => {
   const goal: GoalState = { v: 1, name: 'Japan trip', targetAmount: 15000, targetMonth: '2027-12', saved: 6400, contribution: 500 };
 
@@ -297,5 +344,14 @@ describe('goal view', () => {
     expect(draftToGoal({ ...draft, target: '' }, goal)).toBeNull();
     expect(draftToGoal({ ...draft, targetMonth: '2027-13' }, null)).toBeNull();
     expect(draftToGoal({ ...draft, saved: '' }, null)).toMatchObject({ saved: 0, contribution: 0 });
+  });
+
+  it('disables Save for a saved amount that is NaN, negative or not finite', () => {
+    const draft = goalDraftFrom(goal);
+    expect(draftToGoal({ ...draft, saved: 'abc' }, goal)).toBeNull();
+    expect(draftToGoal({ ...draft, saved: 'NaN' }, goal)).toBeNull();
+    expect(draftToGoal({ ...draft, saved: '-5' }, goal)).toBeNull();
+    expect(draftToGoal({ ...draft, saved: '1e400' }, goal)).toBeNull();
+    expect(draftToGoal({ ...draft, saved: '6400.5' }, goal)).toMatchObject({ saved: 6400.5 });
   });
 });

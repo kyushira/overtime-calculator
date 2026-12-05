@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BUCKETS, DEFAULT_TARGETS, validateTargets, type Bucket, type Targets } from '../../budget/budgetModel';
+import { BUCKETS, DEFAULT_TARGETS, type Bucket, type Targets } from '../../budget/budgetModel';
+import { targetsFromDraft } from '../../budget/budgetView';
 import { btnOutline, btnPrimary } from '../ui';
 import { BottomSheet } from './BottomSheet';
 
@@ -15,10 +16,7 @@ export function TargetsSheet({ targets, onSave, onClose }: { targets: Targets; o
     wants: String(targets.wants),
     savings: String(targets.savings),
   });
-  const nums = BUCKETS.map((b) => Number(vals[b]));
-  const sum = nums.reduce((a, b) => a + b, 0);
-  const next = { needs: nums[0], wants: nums[1], savings: nums[2] };
-  const valid = validateTargets(next) && sum === 100;
+  const { total, targets: next } = targetsFromDraft(vals);
 
   return (
     <BottomSheet title="Edit targets" onClose={onClose}>
@@ -26,7 +24,7 @@ export function TargetsSheet({ targets, onSave, onClose }: { targets: Targets; o
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid) onSave(next);
+          if (next) onSave(next);
         }}
       >
         {BUCKETS.map((b) => (
@@ -47,11 +45,11 @@ export function TargetsSheet({ targets, onSave, onClose }: { targets: Targets; o
             </span>
           </label>
         ))}
-        <p className={`text-sm tabular-nums ${sum === 100 ? 'text-good' : 'text-bad'}`} aria-live="polite">
-          {`Total ${sum}% ${sum === 100 ? '' : '· must be 100%'}`.trim()}
+        <p className={`text-sm tabular-nums ${total === 100 ? 'text-good' : 'text-bad'}`} aria-live="polite">
+          {total === null ? 'Enter whole numbers from 0 to 100' : `Total ${total}%${total === 100 ? '' : ' · must be 100%'}`}
         </p>
         <div className="flex gap-2 pt-2">
-          <button type="submit" disabled={!valid} className={`${btnPrimary} flex-1 min-h-11 disabled:opacity-40`}>
+          <button type="submit" disabled={next === null} className={`${btnPrimary} flex-1 min-h-11 disabled:opacity-40`}>
             Save
           </button>
           <button type="button" onClick={onClose} className={`${btnOutline} min-h-11`}>
