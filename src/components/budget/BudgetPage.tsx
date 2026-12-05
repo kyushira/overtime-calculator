@@ -25,6 +25,7 @@ import { ModuleHeader } from '../ModuleHeader';
 import { Card, btnPrimary } from '../ui';
 import { BudgetForm } from './BudgetForm';
 import { BudgetRow } from './BudgetRow';
+import { ImportBar } from './ImportBar';
 
 const EMPTY: BudgetsState = emptyBudgets();
 const NO_RECEIPTS: Receipt[] = [];
@@ -33,8 +34,8 @@ const NO_RECEIPTS: Receipt[] = [];
 type Editor = { kind: 'new' } | { kind: 'edit'; category: Category } | null;
 
 /**
- * Read-only view of the Receipt Tracker's storage. Read once on mount and never written back, so
- * this module cannot change receipts. (useLocalStorage would rewrite the key on mount.)
+ * Reads the receipts storage once on mount. It is only written by the import below (through
+ * addReceipts), never on mount. (useLocalStorage would rewrite the key on mount.)
  */
 function readReceipts(): Receipt[] {
   try {
@@ -51,7 +52,7 @@ function readReceipts(): Receipt[] {
  */
 export function BudgetPage() {
   const [budgets, setBudgets] = useLocalStorage<BudgetsState>(BUDGET_STORAGE_KEY, EMPTY, sanitiseBudgets);
-  const [receipts] = useState<Receipt[]>(readReceipts);
+  const [receipts, setReceipts] = useState<Receipt[]>(readReceipts);
   // Same key and migration as the Pay module. Read only: this page never calls the setter.
   const [config] = useLocalStorage<PayrollConfig>('otcalc.config.v1', DEFAULT_CONFIG, migrateConfig);
   const [editor, setEditor] = useState<Editor>(null);
@@ -73,6 +74,17 @@ export function BudgetPage() {
     setBudgets((prev) => removeBudget(prev, category));
     setConfirmCategory(null);
     setEditor((e) => (e && e.kind === 'edit' && e.category === category ? null : e));
+  };
+
+  /** Appends imported receipts to the stored list, then refreshes the spend shown above. */
+  const addReceipts = (created: Receipt[]) => {
+    const next = [...receipts, ...created];
+    try {
+      localStorage.setItem(RECEIPTS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* storage full / disabled: the list still updates for this visit */
+    }
+    setReceipts(next);
   };
 
   const editing = editor?.kind === 'edit' ? budgets.budgets.find((b) => b.category === editor.category) ?? null : null;
@@ -130,6 +142,8 @@ export function BudgetPage() {
             </div>
           </div>
         </section>
+
+        <ImportBar receipts={receipts} onImport={addReceipts} />
 
         <Card
           index={1}
@@ -205,7 +219,7 @@ export function BudgetPage() {
         )}
 
         <p className="pt-2 text-center text-xs text-slate-400">
-          Budgets are saved on this device. Spend comes from the Receipt Tracker. Totals are in SGD.
+          Budgets are saved on this device. Spend comes from imported receipts. Totals are in SGD.
         </p>
       </main>
     </div>
