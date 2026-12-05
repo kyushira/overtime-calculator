@@ -21,15 +21,14 @@ const ICONS: Record<CategoryIconKey, LucideIcon> = {
  * One 52px row in a bucket: icon in the bucket's tint, name, a small meta line and the amount on
  * the right. With onPress the row is a button; children render under it (e.g. an expanded list).
  */
-export function ItemRow({ icon, bucket, name, meta, amount, badge, onPress, expanded, panelId, children }: {
+export function ItemRow({ icon, bucket, name, meta, amount, onPress, expanded, panelId, children }: {
   icon: CategoryIconKey;
   bucket: Bucket;
   name: string;
   meta: string;
   amount: string;
-  badge?: ReactNode;
   onPress?: () => void;
-  /** Set on a row that expands a panel (aria-expanded + aria-controls). */
+  /** Set on a row that expands a panel. aria-controls points at the panel only while it is rendered. */
   expanded?: boolean;
   panelId?: string;
   children?: ReactNode;
@@ -43,7 +42,6 @@ export function ItemRow({ icon, bucket, name, meta, amount, badge, onPress, expa
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="truncate text-[15px] font-medium text-slate-900">{name}</span>
-          {badge}
         </span>
         <span className="block truncate text-xs text-slate-500">{meta}</span>
       </span>
@@ -58,7 +56,7 @@ export function ItemRow({ icon, bucket, name, meta, amount, badge, onPress, expa
           type="button"
           onClick={onPress}
           aria-expanded={expanded}
-          aria-controls={panelId}
+          aria-controls={expanded && panelId ? panelId : undefined}
           className={`${base} rounded-lg text-left transition duration-150 ease-out hover:bg-slate-50 active:bg-slate-100`}
         >
           {inner}

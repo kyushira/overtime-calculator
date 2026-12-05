@@ -138,7 +138,7 @@ export function CategorySheet({ category, bucket, takenNames, onSave, onDelete, 
             {confirming ? (
               <div className="space-y-2">
                 <p className="text-sm text-slate-700">
-                  {`Delete ${category.name}? Its ${formatSGD(category.yearly ? monthly ?? 0 : category.amount)}${category.yearly ? '/mo' : ''} becomes unassigned`}
+                  {`Delete ${category.name}? Its ${formatSGD(category.amount)}${category.yearly ? '/mo' : ''} becomes unassigned`}
                 </p>
                 <div className="flex gap-2">
                   <button type="button" onClick={onDelete} className="min-h-11 flex-1 rounded-xl bg-bad-bg px-4 text-sm font-semibold text-bad">

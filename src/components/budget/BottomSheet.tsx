@@ -26,6 +26,12 @@ export function BottomSheet({ title, onClose, children }: { title: string; onClo
       if (e.key !== 'Tab' || !panel.current) return;
       const items = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE));
       if (items.length === 0) return;
+      // Focus strayed outside the sheet (e.g. the page behind it): bring it back in.
+      if (!panel.current.contains(document.activeElement)) {
+        e.preventDefault();
+        items[0].focus();
+        return;
+      }
       const head = items[0];
       const tail = items[items.length - 1];
       if (e.shiftKey && document.activeElement === head) {
