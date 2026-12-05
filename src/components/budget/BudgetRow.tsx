@@ -15,8 +15,9 @@ interface Props {
 
 /**
  * One budgeted category: budget, spent and remaining for this month, with a progress bar. Over
- * budget turns the bar and the remaining figure red and shows an "over" label. Edit and delete
- * (with inline confirm) sit on the right.
+ * budget turns the bar and the remaining figure red and shows an "over" label. A small hint under
+ * the bar gives the day of the month and % used: red when over, amber when spending is ahead of
+ * the month, green otherwise. Edit and delete (with inline confirm) sit on the right.
  */
 export function BudgetRow({ row, confirming, disabled, onEdit, onAskDelete, onConfirmDelete, onCancelDelete }: Props) {
   const pct = Math.round(row.progress * 100);
@@ -84,6 +85,10 @@ export function BudgetRow({ row, confirming, disabled, onEdit, onAskDelete, onCo
       >
         <div className={`h-full rounded-full ${row.over ? 'bg-bad' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
       </div>
+
+      <p className={`text-xs tabular-nums ${row.over ? 'text-bad' : row.pace.ahead ? 'text-sat' : 'text-good'}`}>
+        {`day ${row.pace.day}/${row.pace.daysInMonth} · ${Math.round(row.pace.usedPct * 100)}% used`}
+      </p>
 
       {confirming && (
         <div role="group" aria-label={`Confirm delete ${row.category} budget`} className="anim-slide-in flex flex-wrap items-center justify-end gap-2">
