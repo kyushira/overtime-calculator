@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import {
   availableCategories,
@@ -84,6 +85,17 @@ export function BudgetPage() {
         <section aria-label="Budget summary" className={`min-w-0 rounded-xl p-5 sm:p-6 ${tint.fill} ${tint.glow}`}>
           <div className="grid grid-cols-2 gap-4">
             <div className="min-w-0">
+              <div className="text-[13px] font-medium text-slate-700">
+                Income{' '}
+                <Link href="/pay" className="text-[12px] font-normal text-slate-600 underline underline-offset-2 hover:text-slate-900">
+                  from Pay
+                </Link>
+              </div>
+              <div className="mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] text-slate-900 sm:text-2xl">
+                {money(summary.income)}
+              </div>
+            </div>
+            <div className="min-w-0">
               <div className="text-[13px] font-medium text-slate-700">Budgeted this month</div>
               <div className="mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] text-slate-900 sm:text-2xl">
                 {money(summary.budgeted)}
@@ -106,6 +118,16 @@ export function BudgetPage() {
                 Over by {money(summary.overBy)}
               </div>
             )}
+          </div>
+          <div className="mt-4 min-w-0 border-t border-slate-900/10 pt-3">
+            <div className="text-[13px] font-medium text-slate-700">Left after spending</div>
+            <div
+              className={`mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] sm:text-2xl ${
+                summary.leftAfterSpending < 0 ? 'text-bad' : 'text-slate-900'
+              }`}
+            >
+              {money(summary.leftAfterSpending)}
+            </div>
           </div>
         </section>
 
