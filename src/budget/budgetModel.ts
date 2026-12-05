@@ -41,6 +41,19 @@ export interface BudgetRow {
   over: boolean;
   /** spent / budget clamped to [0, 1], for the progress bar. */
   progress: number;
+  /** Burn pace: how far through this month we are, against how much of the budget is used. */
+  pace: {
+    /** Day of the month for `today` (1-31). */
+    day: number;
+    /** Length of today's month in days. */
+    daysInMonth: number;
+    /** day / daysInMonth, in (0, 1]. */
+    elapsedPct: number;
+    /** spent / budget, not clamped (can exceed 1 when over budget). */
+    usedPct: number;
+    /** usedPct > elapsedPct: spending is ahead of the month. */
+    ahead: boolean;
+  };
 }
 
 export interface BudgetSummary {
@@ -144,9 +157,16 @@ function spentMap(receipts: readonly Receipt[], today: Date): Map<Category, numb
  */
 export function categoryRows(state: BudgetsState, receipts: readonly Receipt[], today: Date): BudgetRow[] {
   const spent = spentMap(receipts, today);
+  // Local getters, to match toIsoDate / inMonthOf in the receipts model.
+  const day = today.getDate();
+  const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  const elapsedPct = day / daysInMonth;
   return state.budgets.map((b) => {
     const s = spent.get(b.category) ?? 0;
     const progress = b.amount > 0 ? Math.min(1, Math.max(0, s / b.amount)) : 0;
+    // Stored amounts are always > 0 (normaliseAmount). The guard only stops a bad hand-built
+    // state from giving NaN or Infinity: no budget with spend counts as fully used.
+    const usedPct = b.amount > 0 ? s / b.amount : s > 0 ? 1 : 0;
     return {
       category: b.category,
       budget: b.amount,
@@ -154,6 +174,7 @@ export function categoryRows(state: BudgetsState, receipts: readonly Receipt[], 
       remaining: cents(b.amount - s),
       over: s > b.amount,
       progress,
+      pace: { day, daysInMonth, elapsedPct, usedPct, ahead: usedPct > elapsedPct },
     };
   });
 }

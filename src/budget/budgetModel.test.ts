@@ -55,7 +55,15 @@ describe('categoryRows', () => {
     const s = state(['Food', 300]);
     const rs = [rcpt({ id: 'a', category: 'Food', amount: 120.5, date: '2026-11-03' })];
     expect(categoryRows(s, rs, TODAY)).toEqual([
-      { category: 'Food', budget: 300, spent: 120.5, remaining: 179.5, over: false, progress: 120.5 / 300 },
+      {
+        category: 'Food',
+        budget: 300,
+        spent: 120.5,
+        remaining: 179.5,
+        over: false,
+        progress: 120.5 / 300,
+        pace: { day: 26, daysInMonth: 30, elapsedPct: 26 / 30, usedPct: 120.5 / 300, ahead: false },
+      },
     ]);
   });
 
@@ -106,6 +114,63 @@ describe('categoryRows', () => {
   it('returns rows in CATEGORIES display order', () => {
     const s = state(['Other', 5], ['Food', 5], ['Bills', 5]);
     expect(categoryRows(s, [], TODAY).map((r) => r.category)).toEqual(['Food', 'Bills', 'Other']);
+  });
+});
+
+describe('categoryRows burn pace', () => {
+  const MID_NOV = new Date(2026, 10, 15); // 15 Nov 2026, local: 15 of 30 days, 50% elapsed
+
+  it('reports day, days in month, elapsed and used share, and ahead when used is past elapsed', () => {
+    const s = state(['Food', 200]);
+    const rs = [rcpt({ id: 'a', category: 'Food', amount: 150, date: '2026-11-10' })];
+    expect(categoryRows(s, rs, MID_NOV)[0].pace).toEqual({
+      day: 15,
+      daysInMonth: 30,
+      elapsedPct: 0.5,
+      usedPct: 0.75,
+      ahead: true,
+    });
+  });
+
+  it('is not ahead when used share is below the elapsed share', () => {
+    const s = state(['Food', 200]);
+    const rs = [rcpt({ id: 'a', category: 'Food', amount: 80, date: '2026-11-10' })];
+    expect(categoryRows(s, rs, MID_NOV)[0].pace).toMatchObject({ usedPct: 0.4, ahead: false });
+  });
+
+  it('is not ahead when used share exactly equals the elapsed share', () => {
+    const s = state(['Food', 200]);
+    const rs = [rcpt({ id: 'a', category: 'Food', amount: 100, date: '2026-11-10' })];
+    expect(categoryRows(s, rs, MID_NOV)[0].pace).toMatchObject({ usedPct: 0.5, elapsedPct: 0.5, ahead: false });
+  });
+
+  it('does not clamp usedPct when over budget, so 250 of 100 is 2.5', () => {
+    const s = state(['Bills', 100]);
+    const rs = [rcpt({ id: 'a', category: 'Bills', amount: 250, date: '2026-11-03' })];
+    const [row] = categoryRows(s, rs, MID_NOV);
+    expect(row.pace).toMatchObject({ usedPct: 2.5, ahead: true });
+    expect(row.progress).toBe(1);
+  });
+
+  it('uses the real month length: 31 for Jan, 28 for Feb 2026, 30 for Apr, 29 for Feb 2028', () => {
+    const s = state(['Food', 100]);
+    const daysIn = (d: Date) => categoryRows(s, [], d)[0].pace.daysInMonth;
+    expect(daysIn(new Date(2026, 0, 10))).toBe(31);
+    expect(daysIn(new Date(2026, 1, 10))).toBe(28);
+    expect(daysIn(new Date(2026, 3, 10))).toBe(30);
+    expect(daysIn(new Date(2028, 1, 10))).toBe(29);
+  });
+
+  it('on the last day of the month, elapsed is 1', () => {
+    const [row] = categoryRows(state(['Food', 100]), [], new Date(2026, 0, 31));
+    expect(row.pace).toMatchObject({ day: 31, daysInMonth: 31, elapsedPct: 1, ahead: false });
+  });
+
+  it('guards a zero budget from a hand-built state: used is 1 if anything is spent, else 0', () => {
+    const zero: BudgetsState = { v: 1, budgets: [{ category: 'Food', amount: 0 }] };
+    const rs = [rcpt({ id: 'a', category: 'Food', amount: 5, date: '2026-11-03' })];
+    expect(categoryRows(zero, rs, MID_NOV)[0].pace.usedPct).toBe(1);
+    expect(categoryRows(zero, [], MID_NOV)[0].pace.usedPct).toBe(0);
   });
 });
 
