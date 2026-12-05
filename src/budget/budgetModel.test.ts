@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Receipt } from '../receipts/receiptsModel';
+import type { FormState } from '../types/form';
 import type { PayrollConfig } from '../types/payroll';
+import { computePay } from '../utils/computePay';
+import { applyHoldOption, tapDay } from '../utils/dayLog';
 import { DEFAULT_CONFIG } from '../utils/defaults';
 import { calculatePay, targetBase } from '../utils/payroll';
 import {
@@ -117,11 +120,11 @@ function configWith(p: { rules?: Partial<PayrollConfig['rules']>; defaultDeducti
 describe('monthlyIncome', () => {
   it('equals the Pay module net for the fixed target base with zero OT', () => {
     const expected = calculatePay({ ...targetBase(DEFAULT_CONFIG), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, DEFAULT_CONFIG).net;
-    expect(monthlyIncome(DEFAULT_CONFIG)).toBe(expected);
+    expect(monthlyIncome(null, DEFAULT_CONFIG)).toBe(expected);
   });
 
   it('is S$2,734.00 for DEFAULT_CONFIG (basic + transport + 22 shifts × S$15 − CPF − MBF/Mendaki)', () => {
-    expect(monthlyIncome(DEFAULT_CONFIG)).toBe(DEFAULT_INCOME);
+    expect(monthlyIncome(null, DEFAULT_CONFIG)).toBe(DEFAULT_INCOME);
 
     // Decompose the same figure from the PayResult fields.
     const r = calculatePay({ ...targetBase(DEFAULT_CONFIG), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, DEFAULT_CONFIG);
@@ -133,14 +136,14 @@ describe('monthlyIncome', () => {
 
   it('changes with the base salary', () => {
     // gross 4430 → CPF floor(886) → net 4430 − 886 − 10 = 3534
-    expect(monthlyIncome(configWith({ rules: { basicSalary: 4000 } }))).toBe(3534);
+    expect(monthlyIncome(null, configWith({ rules: { basicSalary: 4000 } }))).toBe(3534);
   });
 
   it('ignores OT rules and multipliers: only the base pay counts', () => {
     const otChanged = configWith({
       rules: { weekdayOtMultiplier: 3, weekdayOtHoursPerDay: 2, saturdayMultiplier: 9, sundayMultiplier: 9 },
     });
-    expect(monthlyIncome(otChanged)).toBe(DEFAULT_INCOME);
+    expect(monthlyIncome(null, otChanged)).toBe(DEFAULT_INCOME);
   });
 
   it('is 0 (no throw) for a config with no pay at all', () => {
@@ -148,11 +151,60 @@ describe('monthlyIncome', () => {
       rules: { basicSalary: 0, transportAllowance: 0, shiftAllowancePerShift: 0 },
       defaultDeductions: [],
     });
-    expect(monthlyIncome(none)).toBe(0);
+    expect(monthlyIncome(null, none)).toBe(0);
   });
 
   it('is 0 when the Pay net is not finite', () => {
-    expect(monthlyIncome(configWith({ rules: { basicSalary: Number.NaN } }))).toBe(0);
+    expect(monthlyIncome(null, configWith({ rules: { basicSalary: Number.NaN } }))).toBe(0);
+  });
+});
+
+/** A Pay form for the Oct 2026 payout (cycle 14 Sep – 13 Oct 2026), defaults otherwise. */
+function payForm(over: Partial<FormState> = {}): FormState {
+  return {
+    year: '2026',
+    month: '10',
+    normalShifts: '22',
+    inputMode: 'totals',
+    weekdayOtHours: '',
+    saturdayShifts: '',
+    sundayShifts: '',
+    publicHolidayShifts: '',
+    entries: [],
+    customDeductions: [],
+    targetNet: '',
+    ...over,
+  };
+}
+
+describe('monthlyIncome with the live Pay form', () => {
+  it('manual OT form: equals the Pay net including OT, and is above the base net', () => {
+    const form = payForm({ weekdayOtHours: '10', saturdayShifts: '1', sundayShifts: '2' });
+    const net = computePay(form, DEFAULT_CONFIG).result.net;
+    expect(monthlyIncome(form, DEFAULT_CONFIG)).toBe(net);
+    expect(monthlyIncome(form, DEFAULT_CONFIG)).toBeGreaterThan(monthlyIncome(null, DEFAULT_CONFIG));
+  });
+
+  it('calendar (log) form: equals the Pay net from the entries', () => {
+    let entries = tapDay([], '2026-09-16'); // Wed: worked
+    entries = applyHoldOption(entries, '2026-09-15', 'otLong'); // Tue: worked + long OT
+    entries = tapDay(entries, '2026-09-19'); // Sat: worked
+    entries = tapDay(entries, '2026-09-20'); // Sun: worked
+    const form = payForm({ inputMode: 'log', entries });
+    const computed = computePay(form, DEFAULT_CONFIG);
+    expect(computed.fromCalendar).toBe(true);
+    expect(computed.quantities).toEqual({ weekdayOtHours: 1.25, saturdayShifts: 1, sundayShifts: 1 });
+    expect(monthlyIncome(form, DEFAULT_CONFIG)).toBe(computed.result.net);
+  });
+
+  it('null or undefined form falls back to the base net', () => {
+    expect(monthlyIncome(undefined, DEFAULT_CONFIG)).toBe(DEFAULT_INCOME);
+    expect(monthlyIncome(null, DEFAULT_CONFIG)).toBe(DEFAULT_INCOME);
+  });
+
+  it('is 0 when the form net is not finite', () => {
+    const broken = configWith({ rules: { basicSalary: Number.NaN } });
+    expect(monthlyIncome(payForm(), broken)).toBe(0);
   });
 });
 
@@ -223,6 +275,23 @@ describe('budgetSummary', () => {
       overBy: 0,
       leftAfterSpending: 0,
     });
+  });
+});
+
+describe('budgetSummary with a Pay form', () => {
+  it('uses the form net (incl. OT) for income and for left after spending', () => {
+    const form = payForm({ weekdayOtHours: '10', saturdayShifts: '1', sundayShifts: '2' });
+    const net = computePay(form, DEFAULT_CONFIG).result.net;
+    const rs = [rcpt({ id: 'a', category: 'Food', amount: 200, date: '2026-11-03' })];
+    const summary = budgetSummary(state(['Food', 300]), rs, TODAY, DEFAULT_CONFIG, form);
+    expect(summary.income).toBe(monthlyIncome(form, DEFAULT_CONFIG));
+    expect(summary.income).toBe(net);
+    expect(summary.leftAfterSpending).toBe(Math.round((net - 200) * 100) / 100);
+  });
+
+  it('with form omitted or null, income is the base net', () => {
+    expect(budgetSummary(emptyBudgets(), [], TODAY, DEFAULT_CONFIG).income).toBe(DEFAULT_INCOME);
+    expect(budgetSummary(emptyBudgets(), [], TODAY, DEFAULT_CONFIG, null).income).toBe(DEFAULT_INCOME);
   });
 });
 

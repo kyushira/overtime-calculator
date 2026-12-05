@@ -12,7 +12,9 @@ import {
   type CategoryTotal,
   type Receipt,
 } from '../receipts/receiptsModel';
+import type { FormState } from '../types/form';
 import type { PayrollConfig } from '../types/payroll';
+import { computePay } from '../utils/computePay';
 import { calculatePay, targetBase } from '../utils/payroll';
 
 export const BUDGET_STORAGE_KEY = 'otcalc.budget.v1';
@@ -42,7 +44,10 @@ export interface BudgetRow {
 }
 
 export interface BudgetSummary {
-  /** Monthly net pay from the Pay module's fixed base (see monthlyIncome). */
+  /**
+   * Monthly net pay. With the live Pay form, this is the Pay tab's net including OT (see
+   * monthlyIncome). With no form, it is the fixed target base net with no OT.
+   */
   income: number;
   budgeted: number;
   /** Everything spent this month across all categories, budgeted or not. */
@@ -152,29 +157,35 @@ export function categoryRows(state: BudgetsState, receipts: readonly Receipt[], 
 }
 
 /**
- * Monthly income: the Pay module's net for its fixed target base (targetNormalShifts shifts, no OT,
- * no public holidays, fixed deductions). Uses calculatePay, so the pay math lives in one place.
- * OT rules and Calculator inputs do not affect it. Non-finite results and negative nets give 0.
+ * Monthly income. With a form (the live Pay form), it is the Pay tab's net including OT, from
+ * computePay, so Budgeting and Pay always agree. With no form (null/undefined), it is the Pay
+ * module's net for its fixed target base (targetNormalShifts shifts, no OT, no public holidays,
+ * fixed deductions). Non-finite results and negative nets give 0.
  */
-export function monthlyIncome(config: PayrollConfig): number {
-  const net = calculatePay({ ...targetBase(config), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, config).net;
+export function monthlyIncome(form: FormState | null | undefined, config: PayrollConfig): number {
+  if (form == null) {
+    const net = calculatePay({ ...targetBase(config), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, config).net;
+    return Number.isFinite(net) ? Math.max(0, cents(net)) : 0;
+  }
+  const net = computePay(form, config).result.net;
   return Number.isFinite(net) ? Math.max(0, cents(net)) : 0;
 }
 
 /**
  * Whole-month figures: total budgeted against total spent this month (all categories, including
- * unbudgeted ones, so the summary matches the Receipt Tracker's month total), plus income from the
- * Pay config and what is left after spending.
+ * unbudgeted ones, so the summary matches the Receipt Tracker's month total), plus income (the live
+ * Pay form's net incl. OT, or the base net when form is null) and what is left after spending.
  */
 export function budgetSummary(
   state: BudgetsState,
   receipts: readonly Receipt[],
   today: Date,
   config: PayrollConfig,
+  form: FormState | null = null,
 ): BudgetSummary {
   const budgeted = totalBudgeted(state);
   const spent = monthTotal(receipts, today);
-  const income = monthlyIncome(config);
+  const income = monthlyIncome(form, config);
   const over = spent > budgeted;
   return {
     income,
