@@ -65,7 +65,11 @@ export function useBudgetStore(): BudgetData {
     const now = new Date();
     const v2 = readRaw(BUDGET_STORAGE_KEY);
     const v1 = readRaw(LEGACY_BUDGET_KEY);
-    setBudget(loadBudget(v2 === undefined ? null : v2, v1 === undefined ? null : v1));
+    const loaded = loadBudget(v2 === undefined ? null : v2, v1 === undefined ? null : v1);
+    setBudget(loaded);
+    // First visit on v2 (fresh, or migrated from v1): persist the result once so later reads
+    // come from v2. The v1 key is never touched, so the previous build can still read its data.
+    if (v2 === undefined) writeJson(BUDGET_STORAGE_KEY, loaded);
     setGoal(sanitiseGoal(readRaw(GOAL_STORAGE_KEY)));
     const savedConfig = readRaw('otcalc.config.v1');
     setConfig(savedConfig === undefined ? DEFAULT_CONFIG : migrateConfig(savedConfig));
