@@ -15,6 +15,7 @@ import {
   monthlyIncome,
   removeBudget,
   sanitiseBudgets,
+  savingsRate,
   totalBudgeted,
   unbudgetedSpending,
   upsertBudget,
@@ -223,6 +224,7 @@ describe('budgetSummary', () => {
       over: false,
       overBy: 0,
       leftAfterSpending: DEFAULT_INCOME - 200,
+      savingsRate: 0.9268,
     });
   });
 
@@ -237,6 +239,7 @@ describe('budgetSummary', () => {
       over: true,
       overBy: 30,
       leftAfterSpending: DEFAULT_INCOME - 130,
+      savingsRate: 0.9525,
     });
   });
 
@@ -274,7 +277,32 @@ describe('budgetSummary', () => {
       over: false,
       overBy: 0,
       leftAfterSpending: 0,
+      savingsRate: null,
     });
+  });
+});
+
+describe('savingsRate', () => {
+  it('is (income − spent) / income', () => {
+    expect(savingsRate(5000, 1234.56)).toBe(0.7531);
+  });
+
+  it('is negative when spending exceeds income (not clamped)', () => {
+    expect(savingsRate(2734, 2800)).toBe(-0.0241);
+  });
+
+  it('is 0 when spending equals income exactly', () => {
+    expect(savingsRate(1000, 1000)).toBe(0);
+  });
+
+  it('is null when income is zero, so there is no ratio to show', () => {
+    expect(savingsRate(0, 0)).toBeNull();
+    expect(savingsRate(0, 250)).toBeNull();
+  });
+
+  it('rounds to 4 decimal places', () => {
+    expect(savingsRate(3, 1)).toBe(0.6667);
+    expect(savingsRate(3, 4)).toBe(-0.3333);
   });
 });
 

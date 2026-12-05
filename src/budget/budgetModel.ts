@@ -58,6 +58,8 @@ export interface BudgetSummary {
   overBy: number;
   /** income - spent. Negative when spending exceeds income. */
   leftAfterSpending: number;
+  /** savingsRate(income, spent): share of income left after spending. Null when income is 0. */
+  savingsRate: number | null;
 }
 
 /** Round to cents so float noise (0.1 + 0.2) never reaches the screen. */
@@ -171,6 +173,19 @@ export function monthlyIncome(form: FormState | null | undefined, config: Payrol
   return Number.isFinite(net) ? Math.max(0, cents(net)) : 0;
 }
 
+/** Round a ratio to 4 decimal places (0.7531 shows as 75%). */
+function round4(n: number): number {
+  return Math.round(n * 1e4) / 1e4;
+}
+
+/**
+ * Share of income left after spending: (income − spent) / income, rounded to 4 dp. Null when
+ * income is not above zero (there is no ratio). Not clamped, so overspending gives a negative rate.
+ */
+export function savingsRate(income: number, spent: number): number | null {
+  return income > 0 ? round4((income - spent) / income) : null;
+}
+
 /**
  * Whole-month figures: total budgeted against total spent this month (all categories, including
  * unbudgeted ones, so the summary matches the Receipt Tracker's month total), plus income (the live
@@ -195,6 +210,7 @@ export function budgetSummary(
     over,
     overBy: over ? cents(spent - budgeted) : 0,
     leftAfterSpending: cents(income - spent),
+    savingsRate: savingsRate(income, spent),
   };
 }
 
