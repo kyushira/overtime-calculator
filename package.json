@@ -2,6 +2,9 @@
   "name": "overtime-calculator",
   "private": true,
   "version": "1.0.0",
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "type": "module",
   "scripts": {
     "dev": "next dev -p 5280",
