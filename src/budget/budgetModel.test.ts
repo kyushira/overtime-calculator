@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Receipt } from '../receipts/receiptsModel';
+import type { PayrollConfig } from '../types/payroll';
+import { DEFAULT_CONFIG } from '../utils/defaults';
+import { calculatePay, targetBase } from '../utils/payroll';
 import {
   availableCategories,
   BUDGET_STORAGE_KEY,
   budgetSummary,
   categoryRows,
   emptyBudgets,
+  monthlyIncome,
   removeBudget,
   sanitiseBudgets,
   totalBudgeted,
@@ -15,6 +19,12 @@ import {
 } from './budgetModel';
 
 const TODAY = new Date(2026, 10, 26); // 26 Nov 2026, local time
+
+/**
+ * DEFAULT_CONFIG target base: 22 normal shifts × S$15 = 330, + basic 3000 + transport 100 = gross 3430.
+ * CPF = floor(20% × 3430) = 686. Deductions MBF 5 + Mendaki 5 = 10. Net = 3430 − 686 − 10 = 2734.
+ */
+const DEFAULT_INCOME = 2734;
 
 function rcpt(over: Partial<Receipt> & { id: string }): Receipt {
   return {
@@ -95,47 +105,123 @@ describe('categoryRows', () => {
   });
 });
 
+/** A config with some fields replaced; rules and cpf are merged shallowly. */
+function configWith(p: { rules?: Partial<PayrollConfig['rules']>; defaultDeductions?: PayrollConfig['defaultDeductions'] }): PayrollConfig {
+  return {
+    ...DEFAULT_CONFIG,
+    rules: { ...DEFAULT_CONFIG.rules, ...p.rules },
+    defaultDeductions: p.defaultDeductions ?? DEFAULT_CONFIG.defaultDeductions,
+  };
+}
+
+describe('monthlyIncome', () => {
+  it('equals the Pay module net for the fixed target base with zero OT', () => {
+    const expected = calculatePay({ ...targetBase(DEFAULT_CONFIG), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, DEFAULT_CONFIG).net;
+    expect(monthlyIncome(DEFAULT_CONFIG)).toBe(expected);
+  });
+
+  it('is S$2,734.00 for DEFAULT_CONFIG (basic + transport + 22 shifts × S$15 − CPF − MBF/Mendaki)', () => {
+    expect(monthlyIncome(DEFAULT_CONFIG)).toBe(DEFAULT_INCOME);
+
+    // Decompose the same figure from the PayResult fields.
+    const r = calculatePay({ ...targetBase(DEFAULT_CONFIG), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, DEFAULT_CONFIG);
+    const amt = (key: string) => r.earnings.find((e) => e.key === key)?.amount ?? 0;
+    const otherDeductions = r.otherDeductions.reduce((s, d) => s + d.amount, 0);
+    expect(amt('basic') + amt('transport') + amt('shift-allowance') - r.cpf - otherDeductions).toBe(DEFAULT_INCOME);
+    expect([amt('shift-allowance'), r.cpf, otherDeductions]).toEqual([330, 686, 10]);
+  });
+
+  it('changes with the base salary', () => {
+    // gross 4430 → CPF floor(886) → net 4430 − 886 − 10 = 3534
+    expect(monthlyIncome(configWith({ rules: { basicSalary: 4000 } }))).toBe(3534);
+  });
+
+  it('ignores OT rules and multipliers: only the base pay counts', () => {
+    const otChanged = configWith({
+      rules: { weekdayOtMultiplier: 3, weekdayOtHoursPerDay: 2, saturdayMultiplier: 9, sundayMultiplier: 9 },
+    });
+    expect(monthlyIncome(otChanged)).toBe(DEFAULT_INCOME);
+  });
+
+  it('is 0 (no throw) for a config with no pay at all', () => {
+    const none = configWith({
+      rules: { basicSalary: 0, transportAllowance: 0, shiftAllowancePerShift: 0 },
+      defaultDeductions: [],
+    });
+    expect(monthlyIncome(none)).toBe(0);
+  });
+
+  it('is 0 when the Pay net is not finite', () => {
+    expect(monthlyIncome(configWith({ rules: { basicSalary: Number.NaN } }))).toBe(0);
+  });
+});
+
 describe('budgetSummary', () => {
-  it('totals budgeted, spent this month, and remaining', () => {
+  it('totals income, budgeted, spent this month, remaining, and left after spending', () => {
     const s = state(['Food', 300], ['Transport', 100]);
     const rs = [
       rcpt({ id: 'a', category: 'Food', amount: 150, date: '2026-11-03' }),
       rcpt({ id: 'b', category: 'Shopping', amount: 50, date: '2026-11-04' }),
     ];
-    expect(budgetSummary(s, rs, TODAY)).toEqual({
+    expect(budgetSummary(s, rs, TODAY, DEFAULT_CONFIG)).toEqual({
+      income: DEFAULT_INCOME,
       budgeted: 400,
       spent: 200,
       remaining: 200,
       over: false,
       overBy: 0,
+      leftAfterSpending: DEFAULT_INCOME - 200,
     });
   });
 
   it('counts unbudgeted spend in the total spent, so it can tip the summary over', () => {
     const s = state(['Food', 100]);
     const rs = [rcpt({ id: 'a', category: 'Entertainment', amount: 130, date: '2026-11-04' })];
-    expect(budgetSummary(s, rs, TODAY)).toEqual({
+    expect(budgetSummary(s, rs, TODAY, DEFAULT_CONFIG)).toEqual({
+      income: DEFAULT_INCOME,
       budgeted: 100,
       spent: 130,
       remaining: -30,
       over: true,
       overBy: 30,
+      leftAfterSpending: DEFAULT_INCOME - 130,
     });
   });
 
   it('reports zero overBy when spent equals budgeted', () => {
     const s = state(['Food', 50]);
     const rs = [rcpt({ id: 'a', category: 'Food', amount: 50, date: '2026-11-04' })];
-    expect(budgetSummary(s, rs, TODAY)).toMatchObject({ over: false, overBy: 0, remaining: 0 });
+    expect(budgetSummary(s, rs, TODAY, DEFAULT_CONFIG)).toMatchObject({ over: false, overBy: 0, remaining: 0 });
   });
 
-  it('is all zeros with no budgets and no receipts', () => {
-    expect(budgetSummary(emptyBudgets(), [], TODAY)).toEqual({
+  it('with no receipts, spent is 0 and left after spending equals income', () => {
+    const s = state(['Food', 100]);
+    expect(budgetSummary(s, [], TODAY, DEFAULT_CONFIG)).toMatchObject({
+      spent: 0,
+      leftAfterSpending: DEFAULT_INCOME,
+      income: DEFAULT_INCOME,
+    });
+  });
+
+  it('goes negative in left after spending when spent exceeds income', () => {
+    const rs = [rcpt({ id: 'a', category: 'Other', amount: 2800, date: '2026-11-04' })];
+    expect(budgetSummary(emptyBudgets(), rs, TODAY, DEFAULT_CONFIG).leftAfterSpending).toBe(DEFAULT_INCOME - 2800);
+    expect(budgetSummary(emptyBudgets(), rs, TODAY, DEFAULT_CONFIG).leftAfterSpending).toBe(-66);
+  });
+
+  it('is zero income with no budgets and no receipts, and no throw for a zero-pay config', () => {
+    const none = configWith({
+      rules: { basicSalary: 0, transportAllowance: 0, shiftAllowancePerShift: 0 },
+      defaultDeductions: [],
+    });
+    expect(budgetSummary(emptyBudgets(), [], TODAY, none)).toEqual({
+      income: 0,
       budgeted: 0,
       spent: 0,
       remaining: 0,
       over: false,
       overBy: 0,
+      leftAfterSpending: 0,
     });
   });
 });

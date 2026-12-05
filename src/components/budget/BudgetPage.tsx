@@ -16,7 +16,10 @@ import {
 import { tileTint } from '../../home/tints';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { RECEIPTS_STORAGE_KEY, sanitiseReceipts, type Category, type Receipt } from '../../receipts/receiptsModel';
+import type { PayrollConfig } from '../../types/payroll';
+import { DEFAULT_CONFIG } from '../../utils/defaults';
 import { money } from '../../utils/format';
+import { migrateConfig } from '../../utils/migrate';
 import { ModuleHeader } from '../ModuleHeader';
 import { Card, btnPrimary } from '../ui';
 import { BudgetForm } from './BudgetForm';
@@ -48,12 +51,14 @@ function readReceipts(): Receipt[] {
 export function BudgetPage() {
   const [budgets, setBudgets] = useLocalStorage<BudgetsState>(BUDGET_STORAGE_KEY, EMPTY, sanitiseBudgets);
   const [receipts] = useState<Receipt[]>(readReceipts);
+  // Same key and migration as the Pay module. Read only: this page never calls the setter.
+  const [config] = useLocalStorage<PayrollConfig>('otcalc.config.v1', DEFAULT_CONFIG, migrateConfig);
   const [editor, setEditor] = useState<Editor>(null);
   const [confirmCategory, setConfirmCategory] = useState<Category | null>(null);
   const tint = tileTint('budget');
 
   const today = new Date();
-  const summary = budgetSummary(budgets, receipts, today);
+  const summary = budgetSummary(budgets, receipts, today, config);
   const rows = categoryRows(budgets, receipts, today);
   const unbudgeted = unbudgetedSpending(budgets, receipts, today);
   const choices = availableCategories(budgets);

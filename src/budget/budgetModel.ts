@@ -12,6 +12,8 @@ import {
   type CategoryTotal,
   type Receipt,
 } from '../receipts/receiptsModel';
+import type { PayrollConfig } from '../types/payroll';
+import { calculatePay, targetBase } from '../utils/payroll';
 
 export const BUDGET_STORAGE_KEY = 'otcalc.budget.v1';
 
@@ -40,6 +42,8 @@ export interface BudgetRow {
 }
 
 export interface BudgetSummary {
+  /** Monthly net pay from the Pay module's fixed base (see monthlyIncome). */
+  income: number;
   budgeted: number;
   /** Everything spent this month across all categories, budgeted or not. */
   spent: number;
@@ -47,6 +51,8 @@ export interface BudgetSummary {
   over: boolean;
   /** How far spent exceeds budgeted; 0 when not over. */
   overBy: number;
+  /** income - spent. Negative when spending exceeds income. */
+  leftAfterSpending: number;
 }
 
 /** Round to cents so float noise (0.1 + 0.2) never reaches the screen. */
@@ -146,19 +152,38 @@ export function categoryRows(state: BudgetsState, receipts: readonly Receipt[], 
 }
 
 /**
- * Whole-month figures: total budgeted against total spent this month (all categories, including
- * unbudgeted ones, so the summary matches the Receipt Tracker's month total).
+ * Monthly income: the Pay module's net for its fixed target base (targetNormalShifts shifts, no OT,
+ * no public holidays, fixed deductions). Uses calculatePay, so the pay math lives in one place.
+ * OT rules and Calculator inputs do not affect it. Non-finite results and negative nets give 0.
  */
-export function budgetSummary(state: BudgetsState, receipts: readonly Receipt[], today: Date): BudgetSummary {
+export function monthlyIncome(config: PayrollConfig): number {
+  const net = calculatePay({ ...targetBase(config), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, config).net;
+  return Number.isFinite(net) ? Math.max(0, cents(net)) : 0;
+}
+
+/**
+ * Whole-month figures: total budgeted against total spent this month (all categories, including
+ * unbudgeted ones, so the summary matches the Receipt Tracker's month total), plus income from the
+ * Pay config and what is left after spending.
+ */
+export function budgetSummary(
+  state: BudgetsState,
+  receipts: readonly Receipt[],
+  today: Date,
+  config: PayrollConfig,
+): BudgetSummary {
   const budgeted = totalBudgeted(state);
   const spent = monthTotal(receipts, today);
+  const income = monthlyIncome(config);
   const over = spent > budgeted;
   return {
+    income,
     budgeted,
     spent,
     remaining: cents(budgeted - spent),
     over,
     overBy: over ? cents(spent - budgeted) : 0,
+    leftAfterSpending: cents(income - spent),
   };
 }
 
