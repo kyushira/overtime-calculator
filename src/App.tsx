@@ -1,4 +1,4 @@
-import { Calculator, Car, CalendarRange, ChevronLeft, Landmark, ReceiptText, Settings, Target, type LucideIcon } from 'lucide-react';
+import { Calculator, Car, CalendarRange, ChevronLeft, ReceiptText, Settings, Target, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { Breakdown } from './components/Breakdown';
@@ -9,7 +9,6 @@ import { MonthsTab } from './components/MonthsTab';
 import { SettingsPanel } from './components/SettingsPanel';
 import { SummaryCards } from './components/SummaryCards';
 import { TargetMode } from './components/TargetMode';
-import { TaxTab } from './components/tax/TaxTab';
 import { btnOutline, SectionLabel } from './components/ui';
 import { AppearanceCard } from './components/AppearanceCard';
 import { PrivacyToggle } from './components/PrivacyToggle';
@@ -56,7 +55,6 @@ const TAB_ITEMS: { id: Tab; label: string; icon: LucideIcon; blurb: string }[] =
   { id: 'months', label: 'Months', icon: CalendarRange, blurb: 'Save each month, see your history and plan the next one' },
   { id: 'settings', label: 'Settings', icon: Settings, blurb: 'Pay rules, CPF and deductions' },
   { id: 'car', label: 'Car', icon: Car, blurb: 'Car loan, running costs and affordability' },
-  { id: 'tax', label: 'Tax', icon: Landmark, blurb: 'Income tax estimate, reliefs and year-end reminders' },
 ];
 
 /** Pay-mode tabs shown in the bottom bar and the sidebar list (Settings is the header gear). */
@@ -74,7 +72,7 @@ function Logo() {
   );
 }
 
-/** One app shell for /pay, /car and /tax. The route fixes the module; the tab is inside it. */
+/** One app shell for /pay and /car. The route fixes the module; the tab is inside it. */
 export default function App({ module }: { module: Mode }) {
   const [config, setConfig] = useLocalStorage<PayrollConfig>('otcalc.config.v1', DEFAULT_CONFIG, migrateConfig);
   const [form, setForm] = useLocalStorage<FormState>('otcalc.form.v1', initialForm(), (raw) => migrateForm(raw, initialForm()));
@@ -158,7 +156,7 @@ export default function App({ module }: { module: Mode }) {
                     href={`/pay#${t.id}`}
                     aria-current={active ? 'page' : undefined}
                     onClick={(e) => {
-                      // On /pay the sub-tabs switch in place; from /car or /tax they are real links.
+                      // On /pay the sub-tabs switch in place; from /car they are real links.
                       if (module !== 'pay') return;
                       e.preventDefault();
                       goTo(t.id);
@@ -183,16 +181,6 @@ export default function App({ module }: { module: Mode }) {
           >
             <Car {...ICON} aria-hidden />
             Car
-          </Link>
-          <Link
-            href="/tax"
-            aria-current={module === 'tax' ? 'page' : undefined}
-            className={`mt-1 flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors duration-200 ${
-              module === 'tax' ? 'text-accent' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            <Landmark {...ICON} aria-hidden />
-            Tax
           </Link>
         </nav>
 
@@ -350,9 +338,7 @@ export default function App({ module }: { module: Mode }) {
             )}
 
             {tab === 'car' && <CarCalculator otNet={result.net} />}
-            {tab === 'tax' && <TaxTab />}
-
-            {tab !== 'car' && tab !== 'tax' && (
+            {tab !== 'car' && (
               <p className="pt-2 text-center text-xs text-slate-400">
                 Estimates only. Unpaid leave and age-based CPF rate changes are not modelled automatically.
               </p>
@@ -361,7 +347,7 @@ export default function App({ module }: { module: Mode }) {
         </main>
       </div>
 
-      {/* Pay route only: four tabs. Settings (header gear) and Car/Tax (own routes) have no bar tab. */}
+      {/* Pay route only: four tabs. Settings (header gear) and Car (own route) have no bar tab. */}
       {module === 'pay' && (
         <BottomBar items={PAY_ITEMS} active={isBarTab(tab) ? tab : null} onSelect={goTo} />
       )}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { parseBarTab, tabAllowed, type BarTab, type Mode } from '../components/nav/navModel';
 
-export const TABS = ['calculator', 'breakdown', 'target', 'months', 'settings', 'car', 'tax'] as const;
+export const TABS = ['calculator', 'breakdown', 'target', 'months', 'settings', 'car'] as const;
 export type Tab = (typeof TABS)[number];
 
 const STORAGE_KEY = 'otcalc.tab.v1';
@@ -23,13 +23,12 @@ function readLastPay(): BarTab {
 }
 
 /**
- * Tab on first render. /car and /tax have one tab each. /pay uses its hash when
+ * Tab on first render. /car has one tab. /pay uses its hash when
  * it names a pay tab; an unknown or foreign hash (e.g. #car) opens the calculator;
  * no hash opens the remembered pay tab.
  */
 function initialTab(module: Mode): Tab {
   if (module === 'car') return 'car';
-  if (module === 'tax') return 'tax';
   try {
     const hash = window.location.hash;
     if (!hash) return readLastPay();
@@ -43,7 +42,7 @@ function initialTab(module: Mode): Tab {
 /**
  * Active tab for a module route. On /pay the tab lives in the URL hash
  * (#breakdown etc., so it can be linked and survives reloads) and in localStorage.
- * On /car and /tax the tab is fixed to the module and nothing is written.
+ * On /car the tab is fixed to the module and nothing is written.
  */
 export function useTab(module: Mode) {
   const [tab, setTabState] = useState<Tab>(() => initialTab(module));

@@ -5,7 +5,7 @@ import type { Tab } from '../../hooks/useTab';
  * from tab id to mode / summary variant can be unit-tested.
  */
 
-export type Mode = 'pay' | 'car' | 'tax';
+export type Mode = 'pay' | 'car';
 
 /** Tabs shown in the Pay-mode bottom bar (Settings is reached from the header gear). */
 export const BAR_TABS = ['calculator', 'breakdown', 'target', 'months'] as const;
@@ -15,11 +15,10 @@ export type SummaryVariant = 'full' | 'strip' | 'none';
 
 export function modeOf(tab: Tab): Mode {
   if (tab === 'car') return 'car';
-  if (tab === 'tax') return 'tax';
   return 'pay';
 }
 
-/** Whether a route's module can show this tab: /pay owns the pay tabs, /car and /tax their own. */
+/** Whether a route's module can show this tab: /pay owns the pay tabs, /car its own. */
 export function tabAllowed(module: Mode, tab: Tab): boolean {
   return modeOf(tab) === module;
 }
@@ -41,7 +40,7 @@ export function parseBarTab(raw: unknown): BarTab {
 /**
  * Which summary sits under the header:
  * calculator = full 2x2 grid (collapses on scroll), other pay tabs = collapsed strip,
- * settings, car and tax = none.
+ * settings and car = none.
  */
 export function summaryVariant(tab: Tab): SummaryVariant {
   if (tab === 'calculator') return 'full';
