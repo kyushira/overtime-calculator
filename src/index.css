@@ -296,6 +296,12 @@ input[type='number'] {
 }
 .anim-toast { animation: toast 1600ms ease-out both; }
 
+/* Unassigned share of the Budgeting plan bar: chart-track stripes over the surface colour. */
+.bar-striped {
+  background-color: var(--color-chart-track);
+  background-image: repeating-linear-gradient(-45deg, transparent 0 3px, var(--color-surface) 3px 6px);
+}
+
 /* Halftone dot texture (decoration on the hero tile). */
 .halftone {
   background-image: radial-gradient(currentColor 1.1px, transparent 1.4px);
