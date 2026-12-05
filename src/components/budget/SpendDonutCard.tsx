@@ -28,12 +28,20 @@ function pct(fraction: number): string {
 }
 
 /** Screen-reader summary of the ring (the legend below carries the same numbers as text). */
-function ringLabel(slices: DonutSlice[], centre: number | null, overBy: number): string {
+function ringLabel(
+  slices: DonutSlice[],
+  unassigned: number,
+  unassignedPct: number,
+  noIncome: boolean,
+  overBy: number,
+): string {
   if (slices.length === 0) return 'Nothing planned yet.';
   const parts = slices.map((s) => `${s.label} ${money(s.amount)} (${pct(s.fraction)})`).join(', ');
-  const rate = centre === null ? 'Savings rate not available at zero income.' : `Savings rate ${pct(centre)}.`;
+  const rest = noIncome
+    ? 'Unassigned not available at zero income.'
+    : `Unassigned ${money(unassigned)} (${pct(unassignedPct)}).`;
   const over = overBy > 0 ? ` Over budget by ${money(overBy)}.` : '';
-  return `Monthly plan: ${parts}. ${rate}${over}`;
+  return `Monthly plan: ${parts}. ${rest}${over}`;
 }
 
 /**
@@ -56,7 +64,7 @@ export function SpendDonutCard({ budgets, subscriptionsTotal, income }: Props) {
     return arc;
   });
 
-  const centreText = model.centre === null ? '—' : `${Math.round(model.centre * 100)}%`;
+  const centreText = model.centre === null ? '—' : pct(split.unassignedPct);
   const groupRows = GROUPS.map((g) => ({
     ...g,
     amount: g.key === 'committed' ? split.committed : g.key === 'flexible' ? split.flexible : split.unassigned,
@@ -67,7 +75,7 @@ export function SpendDonutCard({ budgets, subscriptionsTotal, income }: Props) {
     <Card index={1} title="Where your money goes" subtitle={`Budgeted ${money(budgeted)} a month`}>
       <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
         <div className="relative size-44 shrink-0">
-          <svg viewBox="0 0 120 120" className="size-full -rotate-90" role="img" aria-label={ringLabel(model.slices, model.centre, model.overBy)}>
+          <svg viewBox="0 0 120 120" className="size-full -rotate-90" role="img" aria-label={ringLabel(model.slices, split.unassigned, split.unassignedPct, model.centre === null, model.overBy)}>
             <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth={STROKE} style={{ stroke: 'var(--color-chart-track)' }} />
             {arcs.map(({ slice, len, offset }) => (
               <circle
@@ -85,7 +93,7 @@ export function SpendDonutCard({ budgets, subscriptionsTotal, income }: Props) {
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" aria-hidden>
             <span className="text-2xl font-bold tabular-nums tracking-[-0.02em] text-slate-900">{centreText}</span>
-            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500">savings rate</span>
+            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500">unassigned</span>
           </div>
         </div>
 
