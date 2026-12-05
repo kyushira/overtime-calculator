@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { BUCKET_LABEL, BUCKETS, type BudgetSummary } from '../../budget/budgetModel';
 import { BUCKET_TONE } from '../../budget/budgetTones';
@@ -61,12 +62,17 @@ export function PlanHero({ summary, today, payDay }: { summary: BudgetSummary; t
           )}
         </div>
         {bar.ticks.map((t) => (
-          <span key={t} aria-hidden className="absolute -top-1 h-5 w-0.5 -translate-x-1/2 rounded-full bg-ink" style={{ left: `${t}%` }} />
+          <Fragment key={t}>
+            <span aria-hidden className="absolute -top-1 h-5 w-0.5 -translate-x-1/2 rounded-full bg-ink" style={{ left: `${t}%` }} />
+            <span aria-hidden className="absolute top-5 -translate-x-1/2 text-[10px] leading-none tabular-nums text-slate-500" style={{ left: `${t}%` }}>
+              {`${Math.round(t)}%`}
+            </span>
+          </Fragment>
         ))}
       </div>
 
-      {/* One line of labels: each marked by its bucket colour, text always present. Wraps only between labels. */}
-      <p className="mt-2 text-[13px] tabular-nums text-slate-700">
+      {/* One line of labels: each marked by its bucket colour, text always present. Wraps only between labels. mt-6 clears the tick labels above. */}
+      <p className="mt-6 text-[13px] tabular-nums text-slate-700">
         {BUCKETS.map((b, i) => (
           <span key={b}>
             {i > 0 && <span aria-hidden className="text-slate-400"> · </span>}
