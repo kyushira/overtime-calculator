@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Receipt } from '../receipts/receiptsModel';
 import type { FormState } from '../types/form';
 import type { PayrollConfig } from '../types/payroll';
 import { computePay } from '../utils/computePay';
@@ -10,19 +9,15 @@ import {
   availableCategories,
   BUDGET_STORAGE_KEY,
   budgetSummary,
-  categoryRows,
   emptyBudgets,
   monthlyIncome,
   removeBudget,
   sanitiseBudgets,
   savingsRate,
   totalBudgeted,
-  unbudgetedSpending,
   upsertBudget,
   type BudgetsState,
 } from './budgetModel';
-
-const TODAY = new Date(2026, 10, 26); // 26 Nov 2026, local time
 
 /**
  * DEFAULT_CONFIG target base: 22 normal shifts × S$15 = 330, + basic 3000 + transport 100 = gross 3430.
@@ -30,149 +25,9 @@ const TODAY = new Date(2026, 10, 26); // 26 Nov 2026, local time
  */
 const DEFAULT_INCOME = 2734;
 
-function rcpt(over: Partial<Receipt> & { id: string }): Receipt {
-  return {
-    merchant: 'Shop',
-    amount: 10,
-    date: '2026-11-10',
-    category: 'Other',
-    ...over,
-  };
-}
-
-function state(...entries: [Receipt['category'], number][]): BudgetsState {
+function state(...entries: [BudgetsState['budgets'][number]['category'], number][]): BudgetsState {
   return entries.reduce((s, [c, a]) => upsertBudget(s, c, a), emptyBudgets());
 }
-
-describe('storage key', () => {
-  it('uses the agreed localStorage key', () => {
-    expect(BUDGET_STORAGE_KEY).toBe('otcalc.budget.v1');
-  });
-});
-
-describe('categoryRows', () => {
-  it('computes remaining as budget minus this month spend', () => {
-    const s = state(['Food', 300]);
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 120.5, date: '2026-11-03' })];
-    expect(categoryRows(s, rs, TODAY)).toEqual([
-      {
-        category: 'Food',
-        budget: 300,
-        spent: 120.5,
-        remaining: 179.5,
-        over: false,
-        progress: 120.5 / 300,
-        pace: { day: 26, daysInMonth: 30, elapsedPct: 26 / 30, usedPct: 120.5 / 300, ahead: false },
-      },
-    ]);
-  });
-
-  it('shows zero spent and full remaining for a budgeted category with no receipts', () => {
-    const [row] = categoryRows(state(['Transport', 80]), [], TODAY);
-    expect(row).toMatchObject({ spent: 0, remaining: 80, over: false, progress: 0 });
-  });
-
-  it('flags over budget when spent is above the budget, with negative remaining', () => {
-    const s = state(['Bills', 100]);
-    const rs = [rcpt({ id: 'a', category: 'Bills', amount: 130, date: '2026-11-05' })];
-    const [row] = categoryRows(s, rs, TODAY);
-    expect(row).toMatchObject({ spent: 130, remaining: -30, over: true, progress: 1 });
-  });
-
-  it('is not over when spent equals the budget exactly', () => {
-    const s = state(['Bills', 100]);
-    const rs = [rcpt({ id: 'a', category: 'Bills', amount: 100, date: '2026-11-05' })];
-    const [row] = categoryRows(s, rs, TODAY);
-    expect(row).toMatchObject({ remaining: 0, over: false, progress: 1 });
-  });
-
-  it('clamps progress to 1 when spent is far above the budget', () => {
-    const s = state(['Shopping', 50]);
-    const rs = [rcpt({ id: 'a', category: 'Shopping', amount: 500, date: '2026-11-05' })];
-    expect(categoryRows(s, rs, TODAY)[0].progress).toBe(1);
-  });
-
-  it('ignores receipts from other months and other categories', () => {
-    const s = state(['Food', 200]);
-    const rs = [
-      rcpt({ id: 'prev', category: 'Food', amount: 99, date: '2026-10-31' }),
-      rcpt({ id: 'next', category: 'Food', amount: 99, date: '2026-12-01' }),
-      rcpt({ id: 'other', category: 'Health', amount: 99, date: '2026-11-04' }),
-    ];
-    expect(categoryRows(s, rs, TODAY)[0]).toMatchObject({ spent: 0, remaining: 200, over: false });
-  });
-
-  it('keeps float sums clean: 0.1 + 0.2 spent is 0.3, not 0.30000000000000004', () => {
-    const s = state(['Food', 1]);
-    const rs = [
-      rcpt({ id: 'a', category: 'Food', amount: 0.1, date: '2026-11-02' }),
-      rcpt({ id: 'b', category: 'Food', amount: 0.2, date: '2026-11-03' }),
-    ];
-    expect(categoryRows(s, rs, TODAY)[0]).toMatchObject({ spent: 0.3, remaining: 0.7 });
-  });
-
-  it('returns rows in CATEGORIES display order', () => {
-    const s = state(['Other', 5], ['Food', 5], ['Bills', 5]);
-    expect(categoryRows(s, [], TODAY).map((r) => r.category)).toEqual(['Food', 'Bills', 'Other']);
-  });
-});
-
-describe('categoryRows burn pace', () => {
-  const MID_NOV = new Date(2026, 10, 15); // 15 Nov 2026, local: 15 of 30 days, 50% elapsed
-
-  it('reports day, days in month, elapsed and used share, and ahead when used is past elapsed', () => {
-    const s = state(['Food', 200]);
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 150, date: '2026-11-10' })];
-    expect(categoryRows(s, rs, MID_NOV)[0].pace).toEqual({
-      day: 15,
-      daysInMonth: 30,
-      elapsedPct: 0.5,
-      usedPct: 0.75,
-      ahead: true,
-    });
-  });
-
-  it('is not ahead when used share is below the elapsed share', () => {
-    const s = state(['Food', 200]);
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 80, date: '2026-11-10' })];
-    expect(categoryRows(s, rs, MID_NOV)[0].pace).toMatchObject({ usedPct: 0.4, ahead: false });
-  });
-
-  it('is not ahead when used share exactly equals the elapsed share', () => {
-    const s = state(['Food', 200]);
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 100, date: '2026-11-10' })];
-    expect(categoryRows(s, rs, MID_NOV)[0].pace).toMatchObject({ usedPct: 0.5, elapsedPct: 0.5, ahead: false });
-  });
-
-  it('does not clamp usedPct when over budget, so 250 of 100 is 2.5', () => {
-    const s = state(['Bills', 100]);
-    const rs = [rcpt({ id: 'a', category: 'Bills', amount: 250, date: '2026-11-03' })];
-    const [row] = categoryRows(s, rs, MID_NOV);
-    expect(row.pace).toMatchObject({ usedPct: 2.5, ahead: true });
-    expect(row.progress).toBe(1);
-  });
-
-  it('uses the real month length: 31 for Jan, 28 for Feb 2026, 30 for Apr, 29 for Feb 2028', () => {
-    const s = state(['Food', 100]);
-    const daysIn = (d: Date) => categoryRows(s, [], d)[0].pace.daysInMonth;
-    expect(daysIn(new Date(2026, 0, 10))).toBe(31);
-    expect(daysIn(new Date(2026, 1, 10))).toBe(28);
-    expect(daysIn(new Date(2026, 3, 10))).toBe(30);
-    expect(daysIn(new Date(2028, 1, 10))).toBe(29);
-  });
-
-  it('on the last day of the month, elapsed is 1', () => {
-    const [row] = categoryRows(state(['Food', 100]), [], new Date(2026, 0, 31));
-    expect(row.pace).toMatchObject({ day: 31, daysInMonth: 31, elapsedPct: 1, ahead: false });
-  });
-
-  it('guards a zero budget from a hand-built state: used is 1 if anything is spent, else 0', () => {
-    const zero: BudgetsState = { v: 1, budgets: [{ category: 'Food', amount: 0 }] };
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 5, date: '2026-11-03' })];
-    expect(categoryRows(zero, rs, MID_NOV)[0].pace.usedPct).toBe(1);
-    expect(categoryRows(zero, [], MID_NOV)[0].pace.usedPct).toBe(0);
-  });
-});
 
 /** A config with some fields replaced; rules and cpf are merged shallowly. */
 function configWith(p: { rules?: Partial<PayrollConfig['rules']>; defaultDeductions?: PayrollConfig['defaultDeductions'] }): PayrollConfig {
@@ -182,6 +37,30 @@ function configWith(p: { rules?: Partial<PayrollConfig['rules']>; defaultDeducti
     defaultDeductions: p.defaultDeductions ?? DEFAULT_CONFIG.defaultDeductions,
   };
 }
+
+/** A Pay form for the Oct 2026 payout (cycle 14 Sep – 13 Oct 2026), defaults otherwise. */
+function payForm(over: Partial<FormState> = {}): FormState {
+  return {
+    year: '2026',
+    month: '10',
+    normalShifts: '22',
+    inputMode: 'totals',
+    weekdayOtHours: '',
+    saturdayShifts: '',
+    sundayShifts: '',
+    publicHolidayShifts: '',
+    entries: [],
+    customDeductions: [],
+    targetNet: '',
+    ...over,
+  };
+}
+
+describe('storage key', () => {
+  it('uses the agreed localStorage key', () => {
+    expect(BUDGET_STORAGE_KEY).toBe('otcalc.budget.v1');
+  });
+});
 
 describe('monthlyIncome', () => {
   it('equals the Pay module net for the fixed target base with zero OT', () => {
@@ -225,24 +104,6 @@ describe('monthlyIncome', () => {
   });
 });
 
-/** A Pay form for the Oct 2026 payout (cycle 14 Sep – 13 Oct 2026), defaults otherwise. */
-function payForm(over: Partial<FormState> = {}): FormState {
-  return {
-    year: '2026',
-    month: '10',
-    normalShifts: '22',
-    inputMode: 'totals',
-    weekdayOtHours: '',
-    saturdayShifts: '',
-    sundayShifts: '',
-    publicHolidayShifts: '',
-    entries: [],
-    customDeductions: [],
-    targetNet: '',
-    ...over,
-  };
-}
-
 describe('monthlyIncome with the live Pay form', () => {
   it('manual OT form: equals the Pay net including OT, and is above the base net', () => {
     const form = payForm({ weekdayOtHours: '10', saturdayShifts: '1', sundayShifts: '2' });
@@ -275,88 +136,97 @@ describe('monthlyIncome with the live Pay form', () => {
 });
 
 describe('budgetSummary', () => {
-  it('totals income, budgeted, spent this month, remaining, and left after spending', () => {
+  it('adds manual budgets and the subscriptions total into budgeted, and reports subscriptions separately', () => {
     const s = state(['Food', 300], ['Transport', 100]);
-    const rs = [
-      rcpt({ id: 'a', category: 'Food', amount: 150, date: '2026-11-03' }),
-      rcpt({ id: 'b', category: 'Shopping', amount: 50, date: '2026-11-04' }),
-    ];
-    expect(budgetSummary(s, rs, TODAY, DEFAULT_CONFIG)).toEqual({
+    expect(budgetSummary(s, 34, DEFAULT_CONFIG)).toEqual({
       income: DEFAULT_INCOME,
-      budgeted: 400,
-      spent: 200,
-      remaining: 200,
-      over: false,
-      overBy: 0,
-      leftAfterSpending: DEFAULT_INCOME - 200,
-      savingsRate: 0.9268,
+      budgeted: 434,
+      subscriptions: 34,
+      leftAfterBudgeting: DEFAULT_INCOME - 434,
+      savingsRate: 0.8413, // (2734 − 434) / 2734
     });
   });
 
-  it('counts unbudgeted spend in the total spent, so it can tip the summary over', () => {
-    const s = state(['Food', 100]);
-    const rs = [rcpt({ id: 'a', category: 'Entertainment', amount: 130, date: '2026-11-04' })];
-    expect(budgetSummary(s, rs, TODAY, DEFAULT_CONFIG)).toEqual({
+  it('with no subscriptions, budgeted is the manual total and subscriptions is 0', () => {
+    expect(budgetSummary(state(['Food', 300]), 0, DEFAULT_CONFIG)).toEqual({
       income: DEFAULT_INCOME,
-      budgeted: 100,
-      spent: 130,
-      remaining: -30,
-      over: true,
-      overBy: 30,
-      leftAfterSpending: DEFAULT_INCOME - 130,
-      savingsRate: 0.9525,
+      budgeted: 300,
+      subscriptions: 0,
+      leftAfterBudgeting: DEFAULT_INCOME - 300,
+      savingsRate: savingsRate(DEFAULT_INCOME, 300),
     });
   });
 
-  it('reports zero overBy when spent equals budgeted', () => {
-    const s = state(['Food', 50]);
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 50, date: '2026-11-04' })];
-    expect(budgetSummary(s, rs, TODAY, DEFAULT_CONFIG)).toMatchObject({ over: false, overBy: 0, remaining: 0 });
+  it('subscriptions alone can carry the plan over income, giving negative left and a negative rate', () => {
+    const summary = budgetSummary(emptyBudgets(), 2800, DEFAULT_CONFIG);
+    expect(summary).toMatchObject({ budgeted: 2800, subscriptions: 2800, leftAfterBudgeting: -66, savingsRate: -0.0241 });
   });
 
-  it('with no receipts, spent is 0 and left after spending equals income', () => {
-    const s = state(['Food', 100]);
-    expect(budgetSummary(s, [], TODAY, DEFAULT_CONFIG)).toMatchObject({
-      spent: 0,
-      leftAfterSpending: DEFAULT_INCOME,
-      income: DEFAULT_INCOME,
+  it('a manual budget above income gives a negative savings rate (not clamped)', () => {
+    expect(budgetSummary(state(['Food', 3000]), 0, DEFAULT_CONFIG)).toMatchObject({
+      budgeted: 3000,
+      leftAfterBudgeting: -266,
+      savingsRate: -0.0973,
     });
   });
 
-  it('goes negative in left after spending when spent exceeds income', () => {
-    const rs = [rcpt({ id: 'a', category: 'Other', amount: 2800, date: '2026-11-04' })];
-    expect(budgetSummary(emptyBudgets(), rs, TODAY, DEFAULT_CONFIG).leftAfterSpending).toBe(DEFAULT_INCOME - 2800);
-    expect(budgetSummary(emptyBudgets(), rs, TODAY, DEFAULT_CONFIG).leftAfterSpending).toBe(-66);
+  it('rounds the subscriptions total to cents, so float totals do not reach the summary', () => {
+    expect(budgetSummary(emptyBudgets(), 0.1 + 0.2, DEFAULT_CONFIG)).toMatchObject({ subscriptions: 0.3, budgeted: 0.3 });
   });
 
-  it('is zero income with no budgets and no receipts, and no throw for a zero-pay config', () => {
+  it('treats a non-finite subscriptions total as 0', () => {
+    expect(budgetSummary(state(['Food', 100]), Number.NaN, DEFAULT_CONFIG)).toMatchObject({ subscriptions: 0, budgeted: 100 });
+  });
+
+  it('income is unchanged: it is the base net when no form is given', () => {
+    expect(budgetSummary(emptyBudgets(), 0, DEFAULT_CONFIG).income).toBe(DEFAULT_INCOME);
+    expect(budgetSummary(emptyBudgets(), 0, DEFAULT_CONFIG, null).income).toBe(DEFAULT_INCOME);
+  });
+
+  it('is zero income with no budgets and no subscriptions, and savings rate is null (no throw for a zero-pay config)', () => {
     const none = configWith({
       rules: { basicSalary: 0, transportAllowance: 0, shiftAllowancePerShift: 0 },
       defaultDeductions: [],
     });
-    expect(budgetSummary(emptyBudgets(), [], TODAY, none)).toEqual({
+    expect(budgetSummary(emptyBudgets(), 0, none)).toEqual({
       income: 0,
       budgeted: 0,
-      spent: 0,
-      remaining: 0,
-      over: false,
-      overBy: 0,
-      leftAfterSpending: 0,
+      subscriptions: 0,
+      leftAfterBudgeting: 0,
       savingsRate: null,
     });
+  });
+
+  it('with zero income and a plan, savings rate is null and left is negative', () => {
+    const none = configWith({
+      rules: { basicSalary: 0, transportAllowance: 0, shiftAllowancePerShift: 0 },
+      defaultDeductions: [],
+    });
+    expect(budgetSummary(state(['Food', 100]), 20, none)).toMatchObject({ income: 0, budgeted: 120, leftAfterBudgeting: -120, savingsRate: null });
+  });
+});
+
+describe('budgetSummary with a Pay form', () => {
+  it('uses the form net (incl. OT) for income and for left after budgeting', () => {
+    const form = payForm({ weekdayOtHours: '10', saturdayShifts: '1', sundayShifts: '2' });
+    const net = computePay(form, DEFAULT_CONFIG).result.net;
+    const summary = budgetSummary(state(['Food', 300]), 50, DEFAULT_CONFIG, form);
+    expect(summary.income).toBe(monthlyIncome(form, DEFAULT_CONFIG));
+    expect(summary.income).toBe(net);
+    expect(summary.leftAfterBudgeting).toBe(Math.round((net - 350) * 100) / 100);
   });
 });
 
 describe('savingsRate', () => {
-  it('is (income − spent) / income', () => {
+  it('is (income − budgeted) / income', () => {
     expect(savingsRate(5000, 1234.56)).toBe(0.7531);
   });
 
-  it('is negative when spending exceeds income (not clamped)', () => {
+  it('is negative when the plan exceeds income (not clamped)', () => {
     expect(savingsRate(2734, 2800)).toBe(-0.0241);
   });
 
-  it('is 0 when spending equals income exactly', () => {
+  it('is 0 when the plan equals income exactly', () => {
     expect(savingsRate(1000, 1000)).toBe(0);
   });
 
@@ -368,52 +238,6 @@ describe('savingsRate', () => {
   it('rounds to 4 decimal places', () => {
     expect(savingsRate(3, 1)).toBe(0.6667);
     expect(savingsRate(3, 4)).toBe(-0.3333);
-  });
-});
-
-describe('budgetSummary with a Pay form', () => {
-  it('uses the form net (incl. OT) for income and for left after spending', () => {
-    const form = payForm({ weekdayOtHours: '10', saturdayShifts: '1', sundayShifts: '2' });
-    const net = computePay(form, DEFAULT_CONFIG).result.net;
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 200, date: '2026-11-03' })];
-    const summary = budgetSummary(state(['Food', 300]), rs, TODAY, DEFAULT_CONFIG, form);
-    expect(summary.income).toBe(monthlyIncome(form, DEFAULT_CONFIG));
-    expect(summary.income).toBe(net);
-    expect(summary.leftAfterSpending).toBe(Math.round((net - 200) * 100) / 100);
-  });
-
-  it('with form omitted or null, income is the base net', () => {
-    expect(budgetSummary(emptyBudgets(), [], TODAY, DEFAULT_CONFIG).income).toBe(DEFAULT_INCOME);
-    expect(budgetSummary(emptyBudgets(), [], TODAY, DEFAULT_CONFIG, null).income).toBe(DEFAULT_INCOME);
-  });
-});
-
-describe('unbudgetedSpending', () => {
-  it('groups this month spend in categories with no budget, largest first', () => {
-    const s = state(['Food', 100]);
-    const rs = [
-      rcpt({ id: 'a', category: 'Transport', amount: 40, date: '2026-11-02' }),
-      rcpt({ id: 'b', category: 'Shopping', amount: 90, date: '2026-11-03' }),
-      rcpt({ id: 'c', category: 'Shopping', amount: 20, date: '2026-11-20' }),
-    ];
-    expect(unbudgetedSpending(s, rs, TODAY)).toEqual([
-      { category: 'Shopping', amount: 110 },
-      { category: 'Transport', amount: 40 },
-    ]);
-  });
-
-  it('excludes budgeted categories even when they have spend', () => {
-    const s = state(['Food', 100]);
-    const rs = [rcpt({ id: 'a', category: 'Food', amount: 500, date: '2026-11-03' })];
-    expect(unbudgetedSpending(s, rs, TODAY)).toEqual([]);
-  });
-
-  it('excludes other months and omits zero-spend categories', () => {
-    const rs = [
-      rcpt({ id: 'a', category: 'Health', amount: 0, date: '2026-11-03' }),
-      rcpt({ id: 'b', category: 'Bills', amount: 75, date: '2026-09-30' }),
-    ];
-    expect(unbudgetedSpending(emptyBudgets(), rs, TODAY)).toEqual([]);
   });
 });
 

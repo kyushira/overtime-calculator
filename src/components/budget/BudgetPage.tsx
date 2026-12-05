@@ -5,18 +5,17 @@ import {
   availableCategories,
   BUDGET_STORAGE_KEY,
   budgetSummary,
-  categoryRows,
   emptyBudgets,
   removeBudget,
   sanitiseBudgets,
-  unbudgetedSpending,
   upsertBudget,
   type BudgetEntry,
   type BudgetsState,
+  type Category,
 } from '../../budget/budgetModel';
 import { tileTint } from '../../home/tints';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
-import { RECEIPTS_STORAGE_KEY, sanitiseReceipts, type Category, type Receipt } from '../../receipts/receiptsModel';
+import { monthlyTotal, sanitiseSubscriptions, SUBSCRIPTIONS_STORAGE_KEY } from '../../subscriptions/subscriptionsModel';
 import type { FormState } from '../../types/form';
 import type { PayrollConfig } from '../../types/payroll';
 import { DEFAULT_CONFIG } from '../../utils/defaults';
@@ -26,26 +25,12 @@ import { migrateConfig, migrateForm } from '../../utils/migrate';
 import { ModuleHeader } from '../ModuleHeader';
 import { Card, btnPrimary } from '../ui';
 import { BudgetForm } from './BudgetForm';
-import { BudgetRow } from './BudgetRow';
-import { ImportBar } from './ImportBar';
+import { BudgetRow, SubscriptionsRow } from './BudgetRow';
 
 const EMPTY: BudgetsState = emptyBudgets();
-const NO_RECEIPTS: Receipt[] = [];
 
 /** null = list only; new = blank form above the list; edit = form replaces one row. */
 type Editor = { kind: 'new' } | { kind: 'edit'; category: Category } | null;
-
-/**
- * Reads the receipts storage once on mount. It is only written by the import below (through
- * addReceipts), never on mount. (useLocalStorage would rewrite the key on mount.)
- */
-function readReceipts(): Receipt[] {
-  try {
-    return sanitiseReceipts(JSON.parse(localStorage.getItem(RECEIPTS_STORAGE_KEY) ?? 'null'));
-  } catch {
-    return NO_RECEIPTS;
-  }
-}
 
 /**
  * Reads the live Pay form once on mount, with the same migration and default as the Pay app.
@@ -61,25 +46,34 @@ function readForm(): FormState {
 }
 
 /**
- * Budgeting: a monthly SGD budget per category, compared with this month's receipts. Summary of
- * budgeted vs spent, one row per budgeted category, spend with no budget, and add / edit / delete.
- * Budgets live in localStorage on this device.
+ * Reads the Subscriptions storage once on mount, same pattern as readForm. Read only (this page
+ * never writes it), so it does not use useLocalStorage. Returns the monthly total in SGD.
+ */
+function readSubscriptionsTotal(): number {
+  try {
+    return monthlyTotal(sanitiseSubscriptions(JSON.parse(localStorage.getItem(SUBSCRIPTIONS_STORAGE_KEY) ?? 'null')));
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Budgeting: a plan-only monthly SGD budget. Income (live from Pay) against manual category
+ * budgets plus the Subscriptions total, with what is left and the savings rate. Budgets live in
+ * localStorage on this device; Subscriptions are synced read-only.
  */
 export function BudgetPage() {
   const [budgets, setBudgets] = useLocalStorage<BudgetsState>(BUDGET_STORAGE_KEY, EMPTY, sanitiseBudgets);
-  const [receipts, setReceipts] = useState<Receipt[]>(readReceipts);
   // Same key and migration as the Pay module. Read only: this page never calls the setter.
   const [config] = useLocalStorage<PayrollConfig>('otcalc.config.v1', DEFAULT_CONFIG, migrateConfig);
-  // Live Pay form (incl. OT), read once on mount. Read only, like receipts and config above.
+  // Live Pay form (incl. OT) and the Subscriptions total, both read once on mount.
   const [form] = useState<FormState>(readForm);
+  const [subscriptionsTotal] = useState<number>(readSubscriptionsTotal);
   const [editor, setEditor] = useState<Editor>(null);
   const [confirmCategory, setConfirmCategory] = useState<Category | null>(null);
   const tint = tileTint('budget');
 
-  const today = new Date();
-  const summary = budgetSummary(budgets, receipts, today, config, form);
-  const rows = categoryRows(budgets, receipts, today);
-  const unbudgeted = unbudgetedSpending(budgets, receipts, today);
+  const summary = budgetSummary(budgets, subscriptionsTotal, config, form);
   const choices = availableCategories(budgets);
 
   const save = (entry: BudgetEntry) => {
@@ -93,22 +87,11 @@ export function BudgetPage() {
     setEditor((e) => (e && e.kind === 'edit' && e.category === category ? null : e));
   };
 
-  /** Appends imported receipts to the stored list, then refreshes the spend shown above. */
-  const addReceipts = (created: Receipt[]) => {
-    const next = [...receipts, ...created];
-    try {
-      localStorage.setItem(RECEIPTS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* storage full / disabled: the list still updates for this visit */
-    }
-    setReceipts(next);
-  };
-
   const editing = editor?.kind === 'edit' ? budgets.budgets.find((b) => b.category === editor.category) ?? null : null;
 
   return (
     <div className="app-bg min-h-screen bg-page text-slate-900">
-      <ModuleHeader title="Budgeting" blurb="Plan monthly spend by category" />
+      <ModuleHeader title="Budgeting" blurb="Plan your monthly budget" />
 
       <main aria-labelledby="view-title" className="mx-auto max-w-2xl space-y-4 overflow-x-clip px-3 pt-4 pb-10 sm:px-6 sm:pt-6">
         <section aria-label="Budget summary" className={`min-w-0 rounded-xl p-5 sm:p-6 ${tint.fill} ${tint.glow}`}>
@@ -131,34 +114,18 @@ export function BudgetPage() {
               <div className="mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] text-slate-900 sm:text-2xl">
                 {money(summary.budgeted)}
               </div>
+              <div className="mt-0.5 text-[12px] text-slate-600">incl. {money(summary.subscriptions)} Subscriptions</div>
             </div>
-            <div className="min-w-0">
-              <div className="text-[13px] font-medium text-slate-700">Spent this month</div>
-              <div className="mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] text-slate-900 sm:text-2xl">
-                {money(summary.spent)}
-              </div>
-            </div>
-          </div>
-          <div className="mt-4 border-t border-slate-900/10 pt-3">
-            <div className="text-[13px] font-medium text-slate-700">Remaining</div>
-            <div className="mt-0.5 break-words text-[24px] font-extrabold tabular-nums tracking-[-0.02em] text-slate-900 sm:text-3xl">
-              {money(summary.remaining)}
-            </div>
-            {summary.over && (
-              <div role="status" className="mt-1 text-sm font-semibold text-bad">
-                Over by {money(summary.overBy)}
-              </div>
-            )}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-900/10 pt-3">
             <div className="min-w-0">
-              <div className="text-[13px] font-medium text-slate-700">Left after spending</div>
+              <div className="text-[13px] font-medium text-slate-700">Left after budgeting</div>
               <div
                 className={`mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] sm:text-2xl ${
-                  summary.leftAfterSpending < 0 ? 'text-bad' : 'text-slate-900'
+                  summary.leftAfterBudgeting < 0 ? 'text-bad' : 'text-slate-900'
                 }`}
               >
-                {money(summary.leftAfterSpending)}
+                {money(summary.leftAfterBudgeting)}
               </div>
             </div>
             <div className="min-w-0">
@@ -174,12 +141,10 @@ export function BudgetPage() {
           </div>
         </section>
 
-        <ImportBar receipts={receipts} onImport={addReceipts} />
-
         <Card
           index={1}
           title="Categories"
-          subtitle={rows.length > 0 ? `${rows.length} ${rows.length === 1 ? 'budget' : 'budgets'} this month` : undefined}
+          subtitle={budgets.budgets.length > 0 ? `${budgets.budgets.length} ${budgets.budgets.length === 1 ? 'budget' : 'budgets'} a month` : undefined}
           actions={
             <button
               type="button"
@@ -202,55 +167,42 @@ export function BudgetPage() {
             </div>
           )}
 
-          {rows.length === 0 ? (
-            <div className="px-4 pb-5 sm:px-5">
+          <ul className="divide-y divide-slate-200 border-t border-slate-200">
+            <SubscriptionsRow amount={summary.subscriptions} />
+            {budgets.budgets.map((entry) => {
+              if (editor?.kind === 'edit' && editor.category === entry.category && editing) {
+                return (
+                  <li key={entry.category} className="p-4 sm:p-5">
+                    <BudgetForm fixed={entry.category} choices={[]} initial={editing} onSave={save} onCancel={() => setEditor(null)} />
+                  </li>
+                );
+              }
+              return (
+                <BudgetRow
+                  key={entry.category}
+                  entry={entry}
+                  confirming={confirmCategory === entry.category}
+                  disabled={editor !== null}
+                  onEdit={() => {
+                    setConfirmCategory(null);
+                    setEditor({ kind: 'edit', category: entry.category });
+                  }}
+                  onAskDelete={() => setConfirmCategory(entry.category)}
+                  onConfirmDelete={() => remove(entry.category)}
+                  onCancelDelete={() => setConfirmCategory(null)}
+                />
+              );
+            })}
+          </ul>
+          {budgets.budgets.length === 0 && (
+            <div className="px-4 py-4 sm:px-5">
               <p className="text-sm text-slate-500">No budgets yet — set one per category</p>
             </div>
-          ) : (
-            <ul className="divide-y divide-slate-200 border-t border-slate-200">
-              {rows.map((row) => {
-                if (editor?.kind === 'edit' && editor.category === row.category && editing) {
-                  return (
-                    <li key={row.category} className="p-4 sm:p-5">
-                      <BudgetForm fixed={row.category} choices={[]} initial={editing} onSave={save} onCancel={() => setEditor(null)} />
-                    </li>
-                  );
-                }
-                return (
-                  <BudgetRow
-                    key={row.category}
-                    row={row}
-                    confirming={confirmCategory === row.category}
-                    disabled={editor !== null}
-                    onEdit={() => {
-                      setConfirmCategory(null);
-                      setEditor({ kind: 'edit', category: row.category });
-                    }}
-                    onAskDelete={() => setConfirmCategory(row.category)}
-                    onConfirmDelete={() => remove(row.category)}
-                    onCancelDelete={() => setConfirmCategory(null)}
-                  />
-                );
-              })}
-            </ul>
           )}
         </Card>
 
-        {unbudgeted.length > 0 && (
-          <Card index={2} title="Unbudgeted spending" subtitle="This month, no budget set">
-            <ul className="space-y-2">
-              {unbudgeted.map((t) => (
-                <li key={t.category} className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate text-slate-800">{t.category}</span>
-                  <span className="shrink-0 font-semibold tabular-nums text-slate-900">{money(t.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-
         <p className="pt-2 text-center text-xs text-slate-400">
-          Budgets are saved on this device. Spend comes from imported receipts. Totals are in SGD.
+          Budgets are saved on this device. Subscriptions are synced from the Subscriptions module. Totals are in SGD.
         </p>
       </main>
     </div>
