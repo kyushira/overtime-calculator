@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { UNDO_LIFTED_POSITION, UNDO_REST_POSITION } from './barLayout';
 
 export const UNDO_MS = 5000;
 
@@ -22,10 +23,7 @@ export function UndoToast({ id, message, lifted, onUndo, onExpire }: {
     return () => window.clearTimeout(t);
   }, [id]);
 
-  // Resting: above the bottom nav. Lifted: above the assign bar (56px tall, 8px gap).
-  const position = lifted
-    ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] lg:bottom-[5rem]'
-    : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6';
+  const position = lifted ? UNDO_LIFTED_POSITION : UNDO_REST_POSITION;
 
   return (
     <div

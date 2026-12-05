@@ -69,7 +69,7 @@ export function PlanHero({ summary, today, payDay }: { summary: BudgetSummary; t
       <p className="mt-2 text-[13px] tabular-nums text-slate-700">
         {BUCKETS.map((b, i) => (
           <span key={b}>
-            {i > 0 && <span aria-hidden className="mx-1.5 text-slate-400">·</span>}
+            {i > 0 && <span aria-hidden className="text-slate-400"> · </span>}
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <span aria-hidden className={`size-2 rounded-full ${BUCKET_TONE[b].fill}`} />
               {`${BUCKET_LABEL[b]} ${share(summary.buckets[b].sharePct)}`}

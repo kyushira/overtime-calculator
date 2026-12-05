@@ -1,6 +1,7 @@
 import { ChevronUp } from 'lucide-react';
 import { assignBarState, formatSGD } from '../../budget/budgetView';
 import type { BudgetSummary, Bucket } from '../../budget/budgetModel';
+import { ASSIGN_BAR_POSITION } from './barLayout';
 
 /**
  * Sticky bar above the mobile bottom nav. Shows unassigned money with its one-tap default
@@ -18,7 +19,7 @@ export function AssignBar({ summary, onSend, onPick, onReview }: {
 
   if (bar.kind === 'over') {
     return (
-      <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-0 lg:pb-4">
+      <div className={`fixed inset-x-0 z-30 px-4 ${ASSIGN_BAR_POSITION}`}>
         <button
           type="button"
           onClick={() => onReview(bar.review)}
@@ -31,7 +32,7 @@ export function AssignBar({ summary, onSend, onPick, onReview }: {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-0 lg:pb-4">
+    <div className={`fixed inset-x-0 z-30 px-4 ${ASSIGN_BAR_POSITION}`}>
       <div className="mx-auto flex min-h-14 w-full max-w-md items-center gap-2 rounded-xl bg-surface pl-4 pr-1 shadow-lg ring-1 ring-slate-200">
         <button
           type="button"
