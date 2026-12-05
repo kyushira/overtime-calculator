@@ -46,7 +46,7 @@ function ringLabel(
 
 /**
  * Where the month goes: a donut (one slice per budgeted category, Subscriptions and Unassigned),
- * a legend, and a split bar of committed / flexible / unassigned. Drawn as SVG circles with
+ * a legend, and a three-column summary of committed / flexible / unassigned. Drawn as SVG circles with
  * stroke-dasharray, so there is no chart dependency. Colours come from categoryColors.
  */
 export function SpendDonutCard({ budgets, subscriptionsTotal, income }: Props) {
@@ -119,28 +119,13 @@ export function SpendDonutCard({ budgets, subscriptionsTotal, income }: Props) {
       </div>
 
       {!empty && (
-        <div className="mt-5">
-          <div aria-hidden className="flex h-3 w-full overflow-hidden rounded-full bg-chart-track">
-            {groupRows.map((row) => {
-              if (row.amount <= 0) return null;
-              const groupSlices = model.slices.filter((s) => s.group === row.key);
-              return (
-                <div key={row.key} className="flex h-full flex-none" style={{ width: `${row.fraction * 100}%` }}>
-                  {groupSlices.map((s) => (
-                    <div key={s.key} className="h-full flex-none" style={{ width: `${(s.amount / row.amount) * 100}%`, background: sliceColor(s.key) }} />
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-          <dl className="mt-3 grid grid-cols-3 gap-2">
+        <div className="mt-5 border-t border-slate-200 pt-4">
+          <dl className="grid grid-cols-3 gap-2">
             {groupRows.map((g) => (
-              <div key={g.key} className="min-w-0">
-                <dt className="truncate text-[12px] font-medium text-slate-700">{g.label}</dt>
-                <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-slate-900">{money(g.amount)}</dd>
-                <dd className="text-[12px] tabular-nums text-slate-500">
-                  {pct(g.fraction)} · {g.hint}
-                </dd>
+              <div key={g.key} className="min-w-0" title={g.hint}>
+                <dt className="truncate whitespace-nowrap text-[12px] font-medium text-slate-700">{g.label}</dt>
+                <dd className="mt-0.5 truncate whitespace-nowrap text-sm font-semibold tabular-nums text-slate-900">{money(g.amount)}</dd>
+                <dd className="whitespace-nowrap text-[12px] tabular-nums text-slate-500">{pct(g.fraction)}</dd>
               </div>
             ))}
           </dl>
