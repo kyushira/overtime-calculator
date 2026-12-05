@@ -1,5 +1,5 @@
 import { MoreHorizontal, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   BUCKETS,
   GENERAL_SAVINGS_ID,
@@ -20,7 +20,7 @@ import {
   type CategoryInput,
   type Targets,
 } from '../../budget/budgetModel';
-import { bucketRows, categoryIcon, draftToInput, dueSoon, formatSGD, initialOpenBuckets, type BucketRow, type CategoryDraft } from '../../budget/budgetView';
+import { assignBarState, bucketRows, categoryIcon, draftToInput, dueSoon, formatSGD, initialOpenBuckets, type BucketRow, type CategoryDraft } from '../../budget/budgetView';
 import { normalisePayDay } from '../../budget/dashboardModel';
 import { fixGoal, MONTH_ABBR, type GoalState } from '../../budget/goalModel';
 import { ModuleHeader } from '../ModuleHeader';
@@ -67,6 +67,8 @@ type Sheet =
 
 /** A one-shot confirmation with its own Undo: restores the previous budget and goal together. */
 interface Toast {
+  /** Unique per toast: keys the component so each toast gets its own five-second timer. */
+  id: number;
   message: string;
   undo: () => void;
 }
@@ -93,12 +95,24 @@ function Plan({ data }: { data: BudgetData }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const toastSeq = useRef(0);
+  const barVisible = assignBarState(summary).kind !== 'hidden';
 
-  /** Applies a model change, remembering the previous budget and goal so one Undo restores both. */
-  const apply = (next: { budget: BudgetState; goal: GoalState | null }, message: string | null) => {
+  /**
+   * Any change that is not an Undo. It supersedes the pending toast, so that toast's Undo can
+   * never revert this later edit.
+   */
+  const commitChange = (next: { budget: BudgetState; goal: GoalState | null }) => {
+    setToast(null);
+    commit(next);
+  };
+
+  /** Applies a model change with an Undo toast, remembering the previous budget and goal so one Undo restores both. */
+  const apply = (next: { budget: BudgetState; goal: GoalState | null }, message: string) => {
     const prev = { budget, goal };
     commit(next);
-    setToast(message ? { message, undo: () => { commit(prev); setToast(null); } } : null);
+    const id = ++toastSeq.current;
+    setToast({ id, message, undo: () => { commit(prev); setToast(null); } });
   };
 
   const sendToSavings = () => {
@@ -123,7 +137,7 @@ function Plan({ data }: { data: BudgetData }) {
     if (input === null) return;
     const next = id ? updateCategory(budget, id, input) : addCategory(budget, input);
     setSheet(null);
-    commit({ budget: next, goal });
+    commitChange({ budget: next, goal });
   };
 
   const removeCategory = (id: string) => {
@@ -140,7 +154,7 @@ function Plan({ data }: { data: BudgetData }) {
 
   const saveTargets = (t: Targets) => {
     setSheet(null);
-    commit({ budget: setTargets(budget, t), goal });
+    commitChange({ budget: setTargets(budget, t), goal });
   };
 
   const resetDefaults = () => {
@@ -258,7 +272,16 @@ function Plan({ data }: { data: BudgetData }) {
         }}
       />
 
-      {toast && <UndoToast key={toast.message} message={toast.message} onUndo={toast.undo} onExpire={() => setToast(null)} />}
+      {toast && (
+        <UndoToast
+          key={toast.id}
+          id={toast.id}
+          message={toast.message}
+          lifted={barVisible}
+          onUndo={toast.undo}
+          onExpire={() => setToast((t) => (t?.id === toast.id ? null : t))}
+        />
+      )}
 
       {sheet?.kind === 'category' && (
         <CategorySheet
@@ -276,7 +299,7 @@ function Plan({ data }: { data: BudgetData }) {
           today={today}
           onSave={(next) => {
             setSheet(null);
-            commit({ budget, goal: next });
+            commitChange({ budget, goal: next });
           }}
           onRemove={() => {
             setSheet(null);
