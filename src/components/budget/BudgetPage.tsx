@@ -17,10 +17,12 @@ import {
 import { tileTint } from '../../home/tints';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { RECEIPTS_STORAGE_KEY, sanitiseReceipts, type Category, type Receipt } from '../../receipts/receiptsModel';
+import type { FormState } from '../../types/form';
 import type { PayrollConfig } from '../../types/payroll';
 import { DEFAULT_CONFIG } from '../../utils/defaults';
 import { money } from '../../utils/format';
-import { migrateConfig } from '../../utils/migrate';
+import { initialForm } from '../../utils/initialForm';
+import { migrateConfig, migrateForm } from '../../utils/migrate';
 import { ModuleHeader } from '../ModuleHeader';
 import { Card, btnPrimary } from '../ui';
 import { BudgetForm } from './BudgetForm';
@@ -46,6 +48,19 @@ function readReceipts(): Receipt[] {
 }
 
 /**
+ * Reads the live Pay form once on mount, with the same migration and default as the Pay app.
+ * Read only: useLocalStorage would rewrite 'otcalc.form.v1' on mount, so this does not use it.
+ */
+function readForm(): FormState {
+  const fallback = initialForm();
+  try {
+    return migrateForm(JSON.parse(localStorage.getItem('otcalc.form.v1') ?? 'null'), fallback);
+  } catch {
+    return fallback;
+  }
+}
+
+/**
  * Budgeting: a monthly SGD budget per category, compared with this month's receipts. Summary of
  * budgeted vs spent, one row per budgeted category, spend with no budget, and add / edit / delete.
  * Budgets live in localStorage on this device.
@@ -55,12 +70,14 @@ export function BudgetPage() {
   const [receipts, setReceipts] = useState<Receipt[]>(readReceipts);
   // Same key and migration as the Pay module. Read only: this page never calls the setter.
   const [config] = useLocalStorage<PayrollConfig>('otcalc.config.v1', DEFAULT_CONFIG, migrateConfig);
+  // Live Pay form (incl. OT), read once on mount. Read only, like receipts and config above.
+  const [form] = useState<FormState>(readForm);
   const [editor, setEditor] = useState<Editor>(null);
   const [confirmCategory, setConfirmCategory] = useState<Category | null>(null);
   const tint = tileTint('budget');
 
   const today = new Date();
-  const summary = budgetSummary(budgets, receipts, today, config);
+  const summary = budgetSummary(budgets, receipts, today, config, form);
   const rows = categoryRows(budgets, receipts, today);
   const unbudgeted = unbudgetedSpending(budgets, receipts, today);
   const choices = availableCategories(budgets);
@@ -97,14 +114,16 @@ export function BudgetPage() {
         <section aria-label="Budget summary" className={`min-w-0 rounded-xl p-5 sm:p-6 ${tint.fill} ${tint.glow}`}>
           <div className="grid grid-cols-2 gap-4">
             <div className="min-w-0">
-              <div className="text-[13px] font-medium text-slate-700">
-                Income{' '}
-                <Link href="/pay" className="text-[12px] font-normal text-slate-600 underline underline-offset-2 hover:text-slate-900">
-                  from Pay
-                </Link>
-              </div>
+              <div className="text-[13px] font-medium text-slate-700">Income</div>
               <div className="mt-1 break-words text-[20px] font-bold tabular-nums tracking-[-0.02em] text-slate-900 sm:text-2xl">
                 {money(summary.income)}
+              </div>
+              <div className="mt-0.5 text-[12px] text-slate-600">
+                Live from{' '}
+                <Link href="/pay" className="underline underline-offset-2 hover:text-slate-900">
+                  Salary &amp; OT
+                </Link>{' '}
+                (includes OT)
               </div>
             </div>
             <div className="min-w-0">
