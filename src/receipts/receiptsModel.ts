@@ -8,6 +8,11 @@ import { isoDayNumber, toIsoDate } from '../subscriptions/subscriptionsModel';
 
 export const RECEIPTS_STORAGE_KEY = 'otcalc.receipts.v1';
 
+/** Receipt id generator shared by manual Add and CSV / JSON import. */
+export function makeId(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /** Display order of categories; also the tie-break order in the breakdown. */
 export const CATEGORIES = ['Food', 'Transport', 'Shopping', 'Bills', 'Health', 'Entertainment', 'Other'] as const;
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   allTimeTotal,
   CATEGORIES,
+  makeId,
   monthCategoryBreakdown,
   monthTotal,
   RECEIPTS_STORAGE_KEY,
@@ -25,6 +26,13 @@ function rcpt(over: Partial<Receipt> & { id: string }): Receipt {
 describe('storage key and categories', () => {
   it('uses the agreed localStorage key', () => {
     expect(RECEIPTS_STORAGE_KEY).toBe('otcalc.receipts.v1');
+  });
+
+  it('makeId returns a non-empty, distinct id each call', () => {
+    const a = makeId();
+    const b = makeId();
+    expect(a.length).toBeGreaterThan(0);
+    expect(a).not.toBe(b);
   });
 
   it('lists the seven categories in display order', () => {

@@ -8,6 +8,7 @@ import { tileTint } from '../../home/tints';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import {
   allTimeTotal,
+  makeId,
   monthCategoryBreakdown,
   monthTotal,
   RECEIPTS_STORAGE_KEY,
@@ -20,7 +21,7 @@ import { money } from '../../utils/format';
 import { ModuleHeader } from '../ModuleHeader';
 import { btnOutline, btnPrimary, Card } from '../ui';
 import { ImportReview } from './ImportReview';
-import { makeId, ReceiptForm } from './ReceiptForm';
+import { ReceiptForm } from './ReceiptForm';
 import { ReceiptRow } from './ReceiptRow';
 
 const NONE: Receipt[] = [];

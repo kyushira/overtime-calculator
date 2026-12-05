@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AmountInput } from '../tax/AmountInput';
 import { Field, btnGhost, btnPrimary, inputClass } from '../ui';
 import { isoDayNumber, toIsoDate } from '../../subscriptions/subscriptionsModel';
-import { CATEGORIES, type Category, type Receipt } from '../../receipts/receiptsModel';
+import { CATEGORIES, makeId, type Category, type Receipt } from '../../receipts/receiptsModel';
 
 interface Props {
   /** The receipt being edited, or null for a new one. */
@@ -25,11 +25,6 @@ interface Errors {
   merchant?: string;
   amount?: string;
   date?: string;
-}
-
-/** Receipt id generator shared by manual Add and CSV import. */
-export function makeId(): string {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function validate(v: FormValues): Errors {
