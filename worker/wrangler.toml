@@ -1,0 +1,8 @@
+name = "otcalc-sync"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "SYNC"
+id = "c96491c650904d9393642117c3f08385"

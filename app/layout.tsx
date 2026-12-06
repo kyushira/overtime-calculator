@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import '../src/index.css';
+import { SyncProvider } from '../src/sync/SyncProvider';
 
 export const metadata: Metadata = {
   title: 'Salary & OT Calculator',
@@ -54,7 +55,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="bg-page">{children}</body>
+      <body className="bg-page">
+        {/* One sync engine for the whole app: background sync runs on every page. */}
+        <SyncProvider>{children}</SyncProvider>
+      </body>
     </html>
   );
 }
