@@ -18,6 +18,7 @@ import { SummaryStrip } from './components/nav/SummaryStrip';
 import { isBarTab, nextLastPayTab, parseBarTab, summaryVariant, type BarTab, type Mode } from './components/nav/navModel';
 import { HOME_MODULES } from './home/modules';
 import { useCompactOnScroll } from './hooks/useCompactOnScroll';
+import { useHidePay } from './hooks/useHidePay';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { usePayrollForm } from './hooks/usePayrollForm';
 import { type Tab, useTab } from './hooks/useTab';
@@ -61,7 +62,7 @@ export default function App({ module }: { module: Mode }) {
   // Last pay tab, so /pay reopens on it (remembered across reloads).
   const [, setLastPay] = useLocalStorage<BarTab>('otcalc.payTab.v1', 'calculator', parseBarTab);
   // Privacy: mask the summary figures (remembered across reloads).
-  const [hidePay, setHidePay] = useLocalStorage<boolean>('otcalc.hidePay.v1', false, (raw) => raw === true);
+  const [hidePay, setHidePay] = useHidePay();
   // Collapsed summary strip (Breakdown, Target, Months): tapped open to the full grid.
   const [summaryOpen, setSummaryOpen] = useState(false);
   // Bumped on reset so settings inputs remount with fresh values.

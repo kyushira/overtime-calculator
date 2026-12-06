@@ -9,7 +9,9 @@ import { BUCKET_TONE } from '../../budget/budgetTones';
 import { upcoming, UPCOMING_WINDOW_DAYS } from '../../subscriptions/subscriptionsModel';
 import { PlanBarGraph, PlanLegend } from '../budget/PlanBar';
 import { btnOutline, btnPrimary } from '../ui';
+import { maskMoney } from '../months/shared';
 import type { BudgetData } from '../budget/useBudgetStore';
+import { MASK_SGD, maskMoneyInText } from './maskMoneyInText';
 
 /** Shared card shell for the Overview: the same surface as the Budgeting cards. */
 export const OVERVIEW_CARD = 'min-w-0 rounded-xl border border-card-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5';
@@ -46,18 +48,20 @@ export function overviewPlan(data: BudgetData): OverviewPlan {
 }
 
 /** Hero: net income, the free share, days to payday, one status line and the 50/30/20 bar. */
-export function OverviewHero({ plan }: { plan: OverviewPlan }) {
+export function OverviewHero({ plan, hidden = false }: { plan: OverviewPlan; hidden?: boolean }) {
   const { income, summary, flow, days } = plan;
   const status = heroStatus(summary);
   const noIncome = summary.status.kind === 'no-income';
   const freeText = income > 0 ? `${Math.round(flow.free)}% free` : 'No income yet';
+  // Privacy: the S$ figures in the status line are masked; its tone colour stays.
+  const statusText = hidden ? maskMoneyInText(status.text) : status.text;
 
   return (
     <section aria-label="This month" className="rounded-xl bg-tile-lav p-4 shadow-[var(--shadow-glow-lav)] sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[13px] text-slate-500">Net income this month</p>
-          <p className="mt-1 text-3xl font-semibold tracking-[-0.02em] tabular-nums text-ink">{formatSGD(income)}</p>
+          <p className="mt-1 text-3xl font-semibold tracking-[-0.02em] tabular-nums text-ink">{hidden ? MASK_SGD : formatSGD(income)}</p>
         </div>
         <span className="shrink-0 rounded-full bg-surface px-3 py-1 text-[13px] font-medium tabular-nums text-slate-700 shadow-[var(--shadow-card)]">
           {freeText}
@@ -65,7 +69,7 @@ export function OverviewHero({ plan }: { plan: OverviewPlan }) {
       </div>
       <p className="mt-1 text-[13px] tabular-nums text-slate-500">{paydayText(days)}</p>
       <p aria-live="polite" className={`mt-3 text-[15px] font-medium tabular-nums ${STATUS_TEXT[status.tone]}`}>
-        {status.text}
+        {statusText}
       </p>
       {noIncome && (
         <Link href="/pay" className={`${btnPrimary} mt-3 min-h-11`}>
@@ -114,7 +118,7 @@ export function MoneyFlowCard({ flow }: { flow: FlowShares }) {
 }
 
 /** Upcoming: subscription renewals and sinking-fund dues in the next 30 days, soonest first. */
-export function UpcomingCard({ items }: { items: UpcomingEntry[] }) {
+export function UpcomingCard({ items, hidden = false }: { items: UpcomingEntry[]; hidden?: boolean }) {
   return (
     <section aria-labelledby="upcoming-title" className={OVERVIEW_CARD}>
       <h2 id="upcoming-title" className="text-[15px] font-semibold text-slate-900">Upcoming</h2>
@@ -133,7 +137,7 @@ export function UpcomingCard({ items }: { items: UpcomingEntry[] }) {
                   {`${e.kind === 'sinking' ? 'Sinking fund' : 'Subscription'} · ${e.dateLabel}`}
                 </span>
               </span>
-              <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatSGD(e.amount)}</span>
+              <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{hidden ? MASK_SGD : formatSGD(e.amount)}</span>
             </li>
           ))}
         </ul>
@@ -143,7 +147,7 @@ export function UpcomingCard({ items }: { items: UpcomingEntry[] }) {
 }
 
 /** Savings goal: progress towards the target, the monthly need and what is budgeted. Links to Budgeting. */
-export function SavingsGoalCard({ goal, today }: { goal: GoalState | null; today: Date }) {
+export function SavingsGoalCard({ goal, today, hidden = false }: { goal: GoalState | null; today: Date; hidden?: boolean }) {
   if (goal === null) {
     return (
       <section aria-labelledby="goal-title" className={OVERVIEW_CARD}>
@@ -159,6 +163,9 @@ export function SavingsGoalCard({ goal, today }: { goal: GoalState | null; today
   const required = requiredMonthly(goal, today);
   const short = goalShortfall(goal, today);
   const progress = goalProgress(goal);
+  // Privacy: amounts are masked inline; the name and progress bar stay visible.
+  const fmt = (n: number) => (hidden ? maskMoney(n) : formatSGD(n));
+  const amountText = hidden ? maskMoneyInText(goalAmountText(goal)) : goalAmountText(goal);
   return (
     <section aria-labelledby="goal-title" className={OVERVIEW_CARD}>
       <div className="flex items-center justify-between gap-3">
@@ -169,7 +176,7 @@ export function SavingsGoalCard({ goal, today }: { goal: GoalState | null; today
           Budgeting
         </Link>
       </div>
-      <p className="mt-0.5 text-[13px] tabular-nums text-slate-500">{goalAmountText(goal)}</p>
+      <p className="mt-0.5 text-[13px] tabular-nums text-slate-500">{amountText}</p>
       <div
         role="progressbar"
         aria-label={`${goal.name} progress`}
@@ -181,9 +188,9 @@ export function SavingsGoalCard({ goal, today }: { goal: GoalState | null; today
         <div className="h-full rounded-full bg-good" style={{ width: `${progress * 100}%` }} />
       </div>
       <p className="mt-3 text-[13px] tabular-nums text-slate-600">
-        {`Need ${formatSGD(required)}/mo · Budgeting ${formatSGD(goal.contribution)}/mo`}
+        {`Need ${fmt(required)}/mo · Budgeting ${fmt(goal.contribution)}/mo`}
       </p>
-      {short > 0 && <p className="mt-1 text-[13px] font-medium tabular-nums text-sat">{`Short ${formatSGD(short)}/mo`}</p>}
+      {short > 0 && <p className="mt-1 text-[13px] font-medium tabular-nums text-sat">{`Short ${fmt(short)}/mo`}</p>}
     </section>
   );
 }
