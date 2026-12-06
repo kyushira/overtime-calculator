@@ -3,6 +3,7 @@
 
 const ALLOWED_ORIGINS = [
   'https://overtime-calculator.vercel.app',
+  'https://kyushira-overtime-calculator-kqeg.vercel.app',
   'http://localhost:5280',
   'http://localhost:3000',
 ];
