@@ -22,7 +22,7 @@ function catOf(key: string): Cat {
   if (key === 'transport' || key === 'shift-allowance') return 'allowance';
   if (key === 'ot-weekday') return 'weekday';
   if (key === 'ot-saturday' || key === 'saturday-extension') return 'saturday';
-  if (key === 'ot-sunday') return 'sunday';
+  if (key === 'ot-sunday' || key === 'sunday-extension') return 'sunday';
   if (key === 'ot-ph') return 'ph';
   return 'deduction';
 }
@@ -194,8 +194,8 @@ export function Breakdown({ result }: { result: PayResult }) {
         </div>
         <p className="px-4 py-4 text-xs leading-relaxed text-slate-500 sm:px-5">
           Hourly rate = 12 × basic ÷ (52 × weekly hours). Weekday OT = hours × hourly × multiplier. Saturday = full shift hours × hourly × multiplier,
-          plus time past 5:45 AM at the normal hourly rate (¾ hr for a 6:30 clock-out, 1¼ at 7:00, 1¾ at 7:30). Sunday and public holiday =
-          full shift hours × hourly × multiplier ({money(result.rates.sundayPerShift)} per Sunday / PH shift). CPF is rounded down to the dollar.
+          plus time past 5:45 AM at the normal hourly rate (¾ hr for a 6:30 clock-out, 1¼ at 7:00, 1¾ at 7:30). Sunday and public holiday = full shift hours × hourly × multiplier
+          ({money(result.rates.sundayPerShift)} per Sunday / PH shift); Sundays also get the same time past 5:45 AM at the normal hourly rate. CPF is rounded down to the dollar.
         </p>
       </Card>
     </div>

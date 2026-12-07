@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OtEntry } from '../types/payroll';
 import { getPayCycle } from './cycle';
 import { DEFAULT_CONFIG } from './defaults';
-import { applyHoldOption, clearCycle, holdOptionAllowed, markAllWorked, migrateEntries, nextDayStatus, setDayStatus, setSaturdayEnd, summariseEntries, tapDay, togglePublicHoliday } from './dayLog';
+import { applyHoldOption, clearCycle, holdOptionAllowed, markAllWorked, migrateEntries, nextDayStatus, setDayStatus, setSaturdayEnd, setSundayEnd, summariseEntries, tapDay, togglePublicHoliday } from './dayLog';
 import { calculatePay } from './payroll';
 
 const cfg = DEFAULT_CONFIG;
@@ -12,7 +12,7 @@ const TUE = '2026-09-15';
 const WED = '2026-09-16';
 const SAT = '2026-09-19';
 const SUN = '2026-09-20';
-const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, saturdayExtensionHours: 0 };
+const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, saturdayExtensionHours: 0, sundayExtensionHours: 0 };
 const status = (e: OtEntry[], iso: string) => e.find((x) => x.date === iso)?.status;
 
 describe('day tap cycle', () => {
@@ -130,8 +130,8 @@ describe('quick buttons', () => {
   it('All Saturdays / All Sundays / Clear cycle', () => {
     let e = markAllWorked([], cycle, 'saturday');
     e = markAllWorked(e, cycle, 'sunday');
-    // 4 Saturdays at the default 6:30 clock-out = 4 × 0.75 h extension.
-    expect(summariseEntries(e, cycle)).toEqual({ ...zero, saturdayShifts: 4, sundayShifts: 4, saturdayExtensionHours: 3 });
+    // 4 Saturdays and 4 Sundays at the default 6:30 clock-out = 4 × 0.75 h extension each.
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, saturdayShifts: 4, sundayShifts: 4, saturdayExtensionHours: 3, sundayExtensionHours: 3 });
     const outside: OtEntry = { id: 'x', date: '2026-10-20', status: 'worked' };
     expect(clearCycle([...e, outside], cycle)).toEqual([outside]);
   });
@@ -231,5 +231,65 @@ describe('Saturday clock-out', () => {
     expect('saturdayEnd' in ph[0]).toBe(false);
     expect(summariseEntries(ph, cycle)).toEqual({ ...zero, publicHolidayShifts: 1 });
     expect(summariseEntries(tapDay(e, SAT), cycle)).toEqual(zero); // tap → off
+  });
+});
+
+describe('Sunday clock-out', () => {
+  const SUN_2 = '2026-09-27';
+  const SUN_3 = '2026-10-04';
+  const SUN_4 = '2026-10-11';
+
+  it('mixed 0630 / 0700 / 0730 / no field: extension 0.75 + 1.25 + 1.75 + 0.75 = 4.5 h over 4 Sundays', () => {
+    let e = setSundayEnd([], SUN, '0630');
+    e = setSundayEnd(e, SUN_2, '0700');
+    e = setSundayEnd(e, SUN_3, '0730');
+    e = setDayStatus(e, SUN_4, 'worked');
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, sundayShifts: 4, sundayExtensionHours: 4.5 });
+  });
+
+  it('setSundayEnd makes the day worked from PH; 6:30 omits the field; non-Sundays are unchanged', () => {
+    let e = setSundayEnd(togglePublicHoliday([], SUN), SUN, '0730');
+    expect(e).toHaveLength(1);
+    expect(e[0]).toMatchObject({ date: SUN, status: 'worked', sundayEnd: '0730' });
+    e = setSundayEnd(e, SUN, '0630');
+    expect(e[0].status).toBe('worked');
+    expect('sundayEnd' in e[0]).toBe(false);
+    expect(setSundayEnd([], TUE, '0730')).toEqual([]);
+    expect(setSundayEnd([], SAT, '0730')).toEqual([]);
+  });
+
+  it('leaving the worked state drops the clock-out; PH counts no extension', () => {
+    const e = setSundayEnd([], SUN, '0730');
+    const ph = setDayStatus(e, SUN, 'ph');
+    expect('sundayEnd' in ph[0]).toBe(false);
+    expect(summariseEntries(ph, cycle)).toEqual({ ...zero, publicHolidayShifts: 1 });
+    expect(summariseEntries(tapDay(e, SUN), cycle)).toEqual(zero); // tap → off
+  });
+
+  it('a Sunday clock-out never counts on a Saturday, and a Saturday one never on a Sunday', () => {
+    const e = setSaturdayEnd(setSundayEnd([], SUN, '0730'), SAT, '0700');
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, saturdayShifts: 1, sundayShifts: 1, saturdayExtensionHours: 1.25, sundayExtensionHours: 1.75 });
+  });
+
+  it('keeps a valid Sunday clock-out, drops unknown values, adds no field when absent', () => {
+    const e = migrateEntries([
+      { id: 'a', date: SUN, status: 'worked', sundayEnd: '0730' },
+      { id: 'b', date: SUN_2, status: 'worked', sundayEnd: '0900' },
+      { id: 'c', date: SUN_3, status: 'worked' },
+      { id: 'd', date: SUN_4, status: 'worked', sundayEnd: 730 },
+      { id: 'f', date: '2026-09-26', status: 'worked', sundayEnd: '0700' }, // Saturday: not a Sunday field
+    ]);
+    expect(e).toEqual([
+      { id: 'a', date: SUN, status: 'worked', sundayEnd: '0730' },
+      { id: 'f', date: '2026-09-26', status: 'worked' },
+      { id: 'b', date: SUN_2, status: 'worked' },
+      { id: 'c', date: SUN_3, status: 'worked' },
+      { id: 'd', date: SUN_4, status: 'worked' },
+    ]);
+    expect('sundayEnd' in e[1]).toBe(false);
+    expect('sundayEnd' in e[2]).toBe(false);
+    expect('sundayEnd' in e[3]).toBe(false);
+    expect('sundayEnd' in e[4]).toBe(false);
+    expect(migrateEntries(e)).toEqual(e);
   });
 });

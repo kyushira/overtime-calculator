@@ -29,14 +29,21 @@ export function shiftsWorked(
   return input.normalShifts + input.saturdayShifts + input.sundayShifts + (input.publicHolidayShifts ?? 0);
 }
 
-/**
- * Hours past 5:45 AM on a Saturday shift, paid at normal (1.0x) hourly rate.
- * 6:30 → 0.75 h (default), 7:00 → 1.25 h, 7:30 → 1.75 h.
- */
-export function saturdayExtraHours(end?: SaturdayEnd): number {
+/** Hours past 5:45 AM by clock-out: 6:30 → 0.75 h (default), 7:00 → 1.25 h, 7:30 → 1.75 h. */
+function clockOutExtraHours(end?: SaturdayEnd): number {
   if (end === '0700') return 1.25;
   if (end === '0730') return 1.75;
   return 0.75;
+}
+
+/** Hours past 5:45 AM on a Saturday shift, paid at normal (1.0x) hourly rate. */
+export function saturdayExtraHours(end?: SaturdayEnd): number {
+  return clockOutExtraHours(end);
+}
+
+/** Hours past 5:45 AM on a Sunday shift, paid at normal (1.0x) hourly rate. */
+export function sundayExtraHours(end?: SaturdayEnd): number {
+  return clockOutExtraHours(end);
 }
 
 /* ------------------------------------------------------------------ */
@@ -154,6 +161,19 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
       unit: 'shifts',
       rate: rates.sundayPerShift,
       amount: round2(input.sundayShifts * rates.sundayPerShift),
+    });
+  }
+  // Time past 5:45 AM on Sundays: normal (1.0x) hourly rate, not 2x.
+  const sunExt = input.sundayExtensionHours ?? input.sundayShifts * 0.75;
+  if (sunExt > 0) {
+    const hourly = hourlyRate(rules);
+    earnings.push({
+      key: 'sunday-extension',
+      label: 'Sunday extension (normal rate)',
+      quantity: round2(sunExt),
+      unit: 'hrs',
+      rate: hourly,
+      amount: round2(sunExt * hourly),
     });
   }
   if (ph > 0) {

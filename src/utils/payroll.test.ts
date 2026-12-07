@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getPayCycle } from './cycle';
-import { applyHoldOption, markAllWorked, setSaturdayEnd, summariseEntries, togglePublicHoliday } from './dayLog';
+import { applyHoldOption, markAllWorked, setSaturdayEnd, setSundayEnd, summariseEntries, togglePublicHoliday } from './dayLog';
 import { DEFAULT_CONFIG } from './defaults';
-import { calculateEmployeeCpf, calculatePay, findMinimumCombo, formulaRates, hourlyRate, round2, saturdayExtraHours, targetBase } from './payroll';
+import { calculateEmployeeCpf, calculatePay, findMinimumCombo, formulaRates, hourlyRate, round2, saturdayExtraHours, sundayExtraHours, targetBase } from './payroll';
 
 const cfg = DEFAULT_CONFIG;
 const none = { normalShifts: 22, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, deductions: cfg.defaultDeductions };
@@ -72,7 +72,8 @@ describe('public holiday worked', () => {
     expect(line(ph, 'ot-ph')).toMatchObject({ label: 'Public holiday 2x', quantity: 1, amount: 275.35 });
     expect(line(ph, 'ot-sunday')).toBeUndefined();
     expect(line(ph, 'ot-ph')!.rate).toBe(line(sun, 'ot-sunday')!.rate);
-    expect(ph.gross).toBe(sun.gross);
+    // A Sunday also carries its 0.75 h normal-rate extension (11.80); a PH does not.
+    expect(ph.gross).toBe(round2(sun.gross - line(sun, 'sunday-extension')!.amount));
     expect(ph.gross).toBe(round2(3430 + 275.35 + 15));
   });
 
@@ -164,10 +165,11 @@ describe('target mode', () => {
     expect(t.baseNet).toBe(2710); // 3400 gross − 680 CPF − 10
   });
 
-  it('each Sunday adds the 2x shift plus $15 allowance; Sundays fill first', () => {
+  it('each Sunday adds the 2x shift, its 0.75 h normal extension and $15 allowance; Sundays fill first', () => {
     const t = findMinimumCombo(2800, targetBase(cfg), cfg, limits);
     expect(t.combo).toEqual({ sundayShifts: 1, saturdayShifts: 0, weekdayOtHours: 0 });
-    expect(t.result.gross).toBe(round2(3430 + 275.35 + 15));
+    // 3430 base + 275.35 (2x shift) + 15 allowance + 11.80 (0.75 h at normal rate).
+    expect(t.result.gross).toBe(round2(3430 + 275.35 + 15 + 11.8));
   });
 
   it('reports shortfall when unreachable', () => {
@@ -237,5 +239,88 @@ describe('Saturday extension (time past 5:45 AM at normal rate)', () => {
     expect(r.gross).toBe(round2(r.earnings.reduce((s, e) => s + e.amount, 0)));
     const without = satOnly({ saturdayExtensionHours: 0 });
     expect(r.gross).toBe(round2(without.gross + line(r, 'saturday-extension')!.amount));
+  });
+});
+
+describe('Sunday extension (time past 5:45 AM at normal rate)', () => {
+  const rate = 36000 / 2288; // 12 × 3000 ÷ (52 × 44) = 15.7343…
+  const cycle = getPayCycle(2026, 10, cfg); // Sep 14 – Oct 13 2026: Sundays 20 Sep, 27 Sep, 4 Oct, 11 Oct
+  const sunOnly = (over: Partial<Parameters<typeof calculatePay>[0]> = {}) =>
+    calculatePay({ ...none, normalShifts: 0, sundayShifts: 1, ...over }, cfg);
+
+  it('extra hours by clock-out: 6:30 = 0.75, 7:00 = 1.25, 7:30 = 1.75; undefined = 6:30', () => {
+    expect(sundayExtraHours()).toBe(0.75);
+    expect(sundayExtraHours('0630')).toBe(0.75);
+    expect(sundayExtraHours('0700')).toBe(1.25);
+    expect(sundayExtraHours('0730')).toBe(1.75);
+  });
+
+  it('1 Sunday, no override (6:30 default): 8.75h × 2x unchanged, extension 0.75h at normal rate; Sunday total 287.15', () => {
+    const r = sunOnly();
+    expect(line(r, 'ot-sunday')!.amount).toBe(round2(8.75 * rate * 2));
+    expect(line(r, 'ot-sunday')!.amount).toBe(275.35);
+    const ext = line(r, 'sunday-extension')!;
+    expect(ext).toMatchObject({ label: 'Sunday extension (normal rate)', quantity: 0.75, unit: 'hrs' });
+    expect(ext.rate).toBeCloseTo(rate, 10);
+    expect(ext.amount).toBe(round2(0.75 * rate));
+    expect(ext.amount).toBe(11.8);
+    expect(round2(line(r, 'ot-sunday')!.amount + ext.amount)).toBe(round2(8.75 * rate * 2 + 0.75 * rate));
+    expect(round2(line(r, 'ot-sunday')!.amount + ext.amount)).toBe(287.15);
+  });
+
+  it('1 Sunday @ 7:30 (override 1.75 h): 8.75h × 2x unchanged, total Sunday 302.88', () => {
+    const r = sunOnly({ sundayExtensionHours: 1.75 });
+    expect(line(r, 'ot-sunday')!.amount).toBe(275.35);
+    expect(line(r, 'sunday-extension')!.amount).toBe(round2(1.75 * rate));
+    expect(line(r, 'sunday-extension')!.amount).toBe(27.53);
+    expect(round2(line(r, 'ot-sunday')!.amount + line(r, 'sunday-extension')!.amount)).toBe(round2(8.75 * rate * 2 + 1.75 * rate));
+    expect(round2(line(r, 'ot-sunday')!.amount + line(r, 'sunday-extension')!.amount)).toBe(302.88);
+  });
+
+  it('override 1.25 h (7:00) pays 19.67 at 1.0x hourly', () => {
+    expect(line(sunOnly({ sundayExtensionHours: 1.25 }), 'sunday-extension')!.amount).toBe(19.67);
+  });
+
+  it('override 0 removes the line; Saturday-only month has no Sunday extension line', () => {
+    expect(line(sunOnly({ sundayExtensionHours: 0 }), 'sunday-extension')).toBeUndefined();
+    expect(line(calculatePay({ ...none, normalShifts: 0, saturdayShifts: 1 }, cfg), 'sunday-extension')).toBeUndefined();
+  });
+
+  it('default derivation: 3 Sundays with no override = 2.25 h', () => {
+    const ext = line(calculatePay({ ...none, normalShifts: 0, sundayShifts: 3 }, cfg), 'sunday-extension')!;
+    expect(ext.quantity).toBe(2.25);
+    expect(ext.amount).toBe(round2(2.25 * rate));
+  });
+
+  it('public holiday worked gets no extension line', () => {
+    expect(line(calculatePay({ ...none, normalShifts: 0, publicHolidayShifts: 1 }, cfg), 'sunday-extension')).toBeUndefined();
+  });
+
+  it('calendar 7:30 on one Sunday (log mode): extension 1.75h × normal rate, 8.75h × 2x unchanged', () => {
+    const t = summariseEntries(setSundayEnd([], '2026-09-20', '0730'), cycle);
+    expect(t.sundayExtensionHours).toBe(1.75);
+    const r = calculatePay({ ...t, deductions: cfg.defaultDeductions }, cfg);
+    expect(line(r, 'ot-sunday')!.amount).toBe(275.35);
+    expect(line(r, 'sunday-extension')!.amount).toBe(round2(1.75 * rate));
+    expect(line(r, 'sunday-extension')!.amount).toBe(27.53);
+  });
+
+  it('calendar 6:30 on one Sunday: extension 0.75h × normal rate', () => {
+    const t = summariseEntries(setSundayEnd([], '2026-09-20', '0630'), cycle);
+    const r = calculatePay({ ...t, deductions: cfg.defaultDeductions }, cfg);
+    expect(line(r, 'sunday-extension')!.amount).toBe(round2(0.75 * rate));
+  });
+
+  it('Sunday extension is part of gross: gross = sum of earnings lines, and exceeds the no-extension gross by its amount', () => {
+    const r = sunOnly();
+    expect(r.gross).toBe(round2(r.earnings.reduce((s, e) => s + e.amount, 0)));
+    const without = sunOnly({ sundayExtensionHours: 0 });
+    expect(r.gross).toBe(round2(without.gross + line(r, 'sunday-extension')!.amount));
+  });
+
+  it('Saturday and Sunday extensions both apply in one month', () => {
+    const r = calculatePay({ ...none, normalShifts: 0, saturdayShifts: 1, sundayShifts: 1 }, cfg);
+    expect(line(r, 'saturday-extension')!.amount).toBe(11.8);
+    expect(line(r, 'sunday-extension')!.amount).toBe(11.8);
   });
 });

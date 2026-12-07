@@ -75,6 +75,11 @@ export interface PayInput extends OtQuantities {
    * 0.75 h per Saturday shift (6:30 AM clock-out).
    */
   saturdayExtensionHours?: number;
+  /**
+   * Extra Sunday hours paid at normal rate (time past 5:45 AM). Omit to derive
+   * 0.75 h per Sunday shift (6:30 AM clock-out).
+   */
+  sundayExtensionHours?: number;
   /** All non-CPF deductions applied this month. */
   deductions: Deduction[];
 }
@@ -143,6 +148,8 @@ export interface OtEntry {
   status: DayStatus;
   /** Worked Saturdays only. Omitted means 6:30 AM. */
   saturdayEnd?: SaturdayEnd;
+  /** Worked Sundays only. Omitted means 6:30 AM. */
+  sundayEnd?: SaturdayEnd;
 }
 
 /** Totals derived from the calendar ("Pick dates" mode). */
@@ -152,6 +159,8 @@ export interface DayTotals extends OtQuantities {
   publicHolidayShifts: number;
   /** Extra Saturday hours at normal rate, summed over Saturday shifts. */
   saturdayExtensionHours: number;
+  /** Extra Sunday hours at normal rate, summed over Sunday shifts. */
+  sundayExtensionHours: number;
 }
 
 export type DayKind = 'weekday' | 'saturday' | 'sunday';

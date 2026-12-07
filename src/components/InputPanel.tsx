@@ -146,7 +146,7 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
             <Field
               label="Sunday shifts"
               error={errors.sundayShifts}
-              hint={`Number of Sunday shifts (${sundayMultiplier}x). ${money(perShift)} allowance added.`}
+              hint={`Number of Sunday shifts (${num(fullShiftHours)} hrs @ ${sundayMultiplier}x + 45 min normal each). ${money(perShift)} allowance added.`}
               aside={<LiveAmount id={liveSunday} amount={lineAmount('ot-sunday')} tone="text-sun" />}
             >
               <NumInput value={form.sundayShifts} onChange={(v) => update({ sundayShifts: v })} error={errors.sundayShifts} step="1" suffix="shifts" ariaLabel="Sunday shifts" describedBy={liveSunday} />

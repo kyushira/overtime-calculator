@@ -1,6 +1,6 @@
 import type { DayKind, DayStatus, DayTotals, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
 import { dayKind, isInOtCycle, parseIsoDate, toIsoDate } from './cycle';
-import { round2, saturdayExtraHours } from './payroll';
+import { round2, saturdayExtraHours, sundayExtraHours } from './payroll';
 
 /*
  * Pure helpers for the "Pick dates" calendar. The calendar is the OT cycle
@@ -71,6 +71,18 @@ export function setSaturdayEnd(entries: OtEntry[], iso: string, end: SaturdayEnd
   return [...entries.filter((e) => e.date !== iso), next].sort(sortByDate);
 }
 
+/**
+ * Mark a Sunday as worked with the given clock-out time. '0630' is the
+ * default, so it is stored as no field. Non-Sundays are returned unchanged.
+ */
+export function setSundayEnd(entries: OtEntry[], iso: string, end: SaturdayEnd): OtEntry[] {
+  const d = parseIsoDate(iso);
+  if (!d || dayKind(d) !== 'sunday') return entries;
+  const id = entries.find((e) => e.date === iso)?.id ?? newId(iso);
+  const next: OtEntry = end === '0630' ? { id, date: iso, status: 'worked' } : { id, date: iso, status: 'worked', sundayEnd: end };
+  return [...entries.filter((e) => e.date !== iso), next].sort(sortByDate);
+}
+
 /** Apply a tap on `iso` and return the new entry list. */
 export function tapDay(entries: OtEntry[], iso: string): OtEntry[] {
   const d = parseIsoDate(iso);
@@ -122,12 +134,20 @@ export function clearCycle(entries: OtEntry[], cycle: PayCycle): OtEntry[] {
  *   normal shifts   = weekdays marked worked / worked + OT (not PH)
  *   weekday OT hrs  = short OT days × short hrs + long OT days × long hrs
  *   Sat / Sun       = weekend days marked worked (full OT shifts)
- *   Sat extension   = per Saturday shift, time past 5:45 AM at normal rate
+ *   Sat / Sun extension = per weekend shift, time past 5:45 AM at normal rate
  *   public holidays = days marked PH (any weekday or weekend day)
  * Entries outside the cycle belong to other payout months and are ignored.
  */
 export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: OtHours = DEFAULT_OT_HOURS): DayTotals {
-  const q: DayTotals = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, saturdayExtensionHours: 0 };
+  const q: DayTotals = {
+    normalShifts: 0,
+    weekdayOtHours: 0,
+    saturdayShifts: 0,
+    sundayShifts: 0,
+    publicHolidayShifts: 0,
+    saturdayExtensionHours: 0,
+    sundayExtensionHours: 0,
+  };
   for (const e of entries) {
     const d = parseIsoDate(e.date);
     if (!d || !isInOtCycle(d, cycle)) continue;
@@ -136,8 +156,10 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
       continue;
     }
     const k = dayKind(d);
-    if (k === 'sunday') q.sundayShifts++;
-    else if (k === 'saturday') {
+    if (k === 'sunday') {
+      q.sundayShifts++;
+      q.sundayExtensionHours += sundayExtraHours(e.sundayEnd);
+    } else if (k === 'saturday') {
       q.saturdayShifts++;
       q.saturdayExtensionHours += saturdayExtraHours(e.saturdayEnd);
     } else {
@@ -148,6 +170,7 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
   }
   q.weekdayOtHours = Math.round(q.weekdayOtHours * 100) / 100;
   q.saturdayExtensionHours = round2(q.saturdayExtensionHours);
+  q.sundayExtensionHours = round2(q.sundayExtensionHours);
   return q;
 }
 
@@ -157,8 +180,9 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
  *   a weekend entry meant a full OT shift → worked.
  * - previous format: status 'ot' with free `hours` → whichever OT state's hours
  *   is closest (1 → short, 1.25 → long; ties go to short).
- * - Saturday clock-out (`saturdayEnd`) is kept on worked Saturdays when it is a
- *   known value; anything else is dropped and the field is left off.
+ * - Saturday / Sunday clock-out (`saturdayEnd` / `sundayEnd`) is kept on worked
+ *   days of that kind when it is a known value; anything else is dropped and the
+ *   field is left off.
  * Invalid items and duplicate dates are dropped. Output has no `hours` field.
  */
 export function migrateEntries(raw: unknown, otHours: OtHours = DEFAULT_OT_HOURS): OtEntry[] {
@@ -181,8 +205,11 @@ export function migrateEntries(raw: unknown, otHours: OtHours = DEFAULT_OT_HOURS
     else if (e.status === 'worked' || e.status === 'otLong') status = e.status;
     else status = closest(e.hours); // 'ot' or legacy no-status entry
     const id = typeof e.id === 'string' && e.id ? e.id : newId(date);
-    const end = dayKind(d) === 'saturday' && status === 'worked' && isSaturdayEnd(e.saturdayEnd) ? e.saturdayEnd : undefined;
-    out.push(end ? { id, date, status, saturdayEnd: end } : { id, date, status });
+    const kind = dayKind(d);
+    const entry: OtEntry = { id, date, status };
+    if (status === 'worked' && kind === 'saturday' && isSaturdayEnd(e.saturdayEnd)) entry.saturdayEnd = e.saturdayEnd;
+    if (status === 'worked' && kind === 'sunday' && isSaturdayEnd(e.sundayEnd)) entry.sundayEnd = e.sundayEnd;
+    out.push(entry);
   }
   return out.sort(sortByDate);
 }
