@@ -2,7 +2,7 @@ import { CalendarCheck, Check, Clock, Eraser, Hand, Landmark, Moon, Sun, X } fro
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { pop } from '../hooks/useMotion';
-import type { DayKind, DayStatus, DayTotals, OtEntry, PayCycle } from '../types/payroll';
+import type { DayKind, DayStatus, DayTotals, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
 import { dayKind, formatDate, isInOtCycle, parseIsoDate, toIsoDate } from '../utils/cycle';
 import {
   applyHoldOption,
@@ -11,18 +11,21 @@ import {
   holdOptionAllowed,
   markAllWorked,
   setDayStatus,
+  setSaturdayEnd,
   tapDay,
   type HoldOption,
   type OtHours,
 } from '../utils/dayLog';
 import { money, num } from '../utils/format';
+import { saturdayExtraHours } from '../utils/payroll';
 
 interface Props {
   cycle: PayCycle;
   entries: OtEntry[];
   onChange: (entries: OtEntry[]) => void;
   otHours: OtHours;
-  totals: DayTotals;
+  /** Counts only; the Saturday extension is not shown on the calendar. */
+  totals: Omit<DayTotals, 'saturdayExtensionHours'>;
   shiftAllowancePerShift: number;
 }
 
@@ -56,22 +59,30 @@ export function fmtHours(h: number) {
   return `${whole || (f ? '' : '0')}${f}`;
 }
 
-function stateLabel(kind: DayKind, status: DayStatus | undefined, h: OtHours) {
+/** Saturday clock-out labels: full (toast / aria) and short (day cell). */
+const SATURDAY_END_LABEL: Record<SaturdayEnd, string> = { '0630': '6:30 AM', '0700': '7:00 AM', '0730': '7:30 AM' };
+const SATURDAY_END_SHORT: Record<SaturdayEnd, string> = { '0630': '6:30', '0700': '7:00', '0730': '7:30' };
+const SATURDAY_ENDS: SaturdayEnd[] = ['0630', '0700', '0730'];
+/** What a hold-menu pick can be. */
+type MenuChoice = HoldOption | SaturdayEnd | 'clear';
+const isClockOut = (o: MenuChoice): o is SaturdayEnd => o === '0630' || o === '0700' || o === '0730';
+
+function stateLabel(kind: DayKind, status: DayStatus | undefined, h: OtHours, end?: SaturdayEnd) {
   if (!status) return 'off';
   if (status === 'ph') return 'public holiday worked';
   if (kind === 'sunday') return 'Sunday OT shift';
-  if (kind === 'saturday') return 'Saturday OT shift';
+  if (kind === 'saturday') return `Saturday OT · ${SATURDAY_END_LABEL[end ?? '0630']}`;
   if (status === 'ot') return `worked + ${num(h.short)} hr OT`;
   if (status === 'otLong') return `worked + ${num(h.long)} hr OT`;
   return 'worked';
 }
 
 /** Short toast text for a state change. */
-function changeLabel(status: DayStatus | undefined, kind: DayKind, h: OtHours) {
+function changeLabel(status: DayStatus | undefined, kind: DayKind, h: OtHours, end?: SaturdayEnd) {
   if (!status) return 'Off';
   if (status === 'ph') return 'Public holiday';
   if (status === 'otLong') return `+${fmtHours(h.long)} hr OT`;
-  return stateLabel(kind, status, h);
+  return stateLabel(kind, status, h, end);
 }
 
 const shortDate = (d: Date) => d.toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
@@ -150,13 +161,16 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
   }, [toast]);
 
   /* ---------------- menu actions ---------------- */
-  const choose = (iso: string, option: HoldOption | 'clear') => {
-    const next = option === 'clear' ? setDayStatus(entries, iso, undefined) : applyHoldOption(entries, iso, option);
+  const choose = (iso: string, option: MenuChoice) => {
+    const next =
+      option === 'clear' ? setDayStatus(entries, iso, undefined)
+      : isClockOut(option) ? setSaturdayEnd(entries, iso, option)
+      : applyHoldOption(entries, iso, option);
     setMenu(null);
     onChange(next);
     const d = parseIsoDate(iso)!;
-    const status = next.find((e) => e.date === iso)?.status;
-    setToast({ text: `${shortDate(d)} → ${changeLabel(status, dayKind(d), otHours)}`, id: Date.now() });
+    const hit = next.find((e) => e.date === iso);
+    setToast({ text: `${shortDate(d)} → ${changeLabel(hit?.status, dayKind(d), otHours, hit?.saturdayEnd)}`, id: Date.now() });
     requestAnimationFrame(() => pop(document.querySelector(`[data-date="${iso}"]`)));
   };
 
@@ -209,8 +223,9 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
               status === 'ph' ? 'PH'
               : kind === 'weekday' && status === 'ot' ? `+${fmtHours(otHours.short)}h`
               : kind === 'weekday' && status === 'otLong' ? `+${fmtHours(otHours.long)}`
+              : kind === 'saturday' && status === 'worked' ? SATURDAY_END_SHORT[byDate.get(iso)?.saturdayEnd ?? '0630']
               : showMonth ? d.toLocaleString('en', { month: 'short' }) : '\u00a0';
-            const label = `${formatDate(d)}: ${stateLabel(kind, status, otHours)}`;
+            const label = `${formatDate(d)}: ${stateLabel(kind, status, otHours, byDate.get(iso)?.saturdayEnd)}`;
             const isPressing = pressing === iso;
             const isOpen = menu?.iso === iso;
             return (
@@ -288,6 +303,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
         <HoldMenu
           menu={menu}
           status={byDate.get(menu.iso)?.status}
+          saturdayEnd={byDate.get(menu.iso)?.saturdayEnd}
           otHours={otHours}
           onChoose={(opt) => choose(menu.iso, opt)}
           onClose={closeMenu}
@@ -301,11 +317,12 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
 /* Hold menu (portal, fixed-position, kept inside the viewport)        */
 /* ------------------------------------------------------------------ */
 
-function HoldMenu({ menu, status, otHours, onChoose, onClose }: {
+function HoldMenu({ menu, status, saturdayEnd, otHours, onChoose, onClose }: {
   menu: Menu;
   status: DayStatus | undefined;
+  saturdayEnd: SaturdayEnd | undefined;
   otHours: OtHours;
-  onChoose: (o: HoldOption | 'clear') => void;
+  onChoose: (o: MenuChoice) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -388,6 +405,29 @@ function HoldMenu({ menu, status, otHours, onChoose, onClose }: {
         </span>
         {status === 'otLong' && <Check size={16} strokeWidth={2} aria-hidden />}
       </button>
+      {kind === 'saturday' && SATURDAY_ENDS.map((end) => {
+        const active = status === 'worked' && (saturdayEnd ?? '0630') === end;
+        const extra = fmtHours(saturdayExtraHours(end));
+        return (
+          <button
+            key={end}
+            type="button"
+            role="menuitemradio"
+            aria-checked={active}
+            onClick={() => onChoose(end)}
+            className={`${opt} min-h-11 mt-1 ${active ? 'bg-sat text-white' : 'text-slate-900 hover:bg-sat-bg'}`}
+          >
+            <span className={`flex size-7 items-center justify-center rounded-md ${active ? 'bg-white/15' : 'bg-sat-bg text-sat'}`}><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
+            <span className="flex-1">
+              Clock out {SATURDAY_END_LABEL[end]}
+              <span className={`block text-[11px] font-normal ${active ? 'text-white/75' : 'text-slate-500'}`}>
+                {active ? 'Active' : `${end === '0630' ? 'Default · ' : ''}+${extra} hr at normal rate`}
+              </span>
+            </span>
+            {active && <Check size={16} strokeWidth={2} aria-hidden />}
+          </button>
+        );
+      })}
       <button
         type="button"
         role="menuitemradio"

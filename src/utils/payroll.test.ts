@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getPayCycle } from './cycle';
-import { applyHoldOption, markAllWorked, summariseEntries, togglePublicHoliday } from './dayLog';
+import { applyHoldOption, markAllWorked, setSaturdayEnd, summariseEntries, togglePublicHoliday } from './dayLog';
 import { DEFAULT_CONFIG } from './defaults';
-import { calculateEmployeeCpf, calculatePay, findMinimumCombo, formulaRates, hourlyRate, round2, targetBase } from './payroll';
+import { calculateEmployeeCpf, calculatePay, findMinimumCombo, formulaRates, hourlyRate, round2, saturdayExtraHours, targetBase } from './payroll';
 
 const cfg = DEFAULT_CONFIG;
 const none = { normalShifts: 22, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, deductions: cfg.defaultDeductions };
@@ -174,5 +174,68 @@ describe('target mode', () => {
     const t = findMinimumCombo(99999, base, cfg, limits);
     expect(t.reachable).toBe(false);
     expect(t.shortfall).toBeGreaterThan(0);
+  });
+});
+
+describe('Saturday extension (time past 5:45 AM at normal rate)', () => {
+  const rate = 36000 / 2288; // 12 × 3000 ÷ (52 × 44)
+  const cycle = getPayCycle(2026, 10, cfg); // Sep 14 – Oct 13 2026: Saturdays 19, 26, 3 Oct, 10 Oct
+  const satOnly = (over: Partial<Parameters<typeof calculatePay>[0]> = {}) =>
+    calculatePay({ ...none, normalShifts: 0, saturdayShifts: 1, ...over }, cfg);
+
+  it('extra hours by clock-out: 6:30 = 0.75, 7:00 = 1.25, 7:30 = 1.75; undefined = 6:30', () => {
+    expect(saturdayExtraHours()).toBe(0.75);
+    expect(saturdayExtraHours('0630')).toBe(0.75);
+    expect(saturdayExtraHours('0700')).toBe(1.25);
+    expect(saturdayExtraHours('0730')).toBe(1.75);
+  });
+
+  it('1 Saturday, no override (6:30 default): 8.75h × 1.5x unchanged, extension 0.75h at normal rate', () => {
+    const r = satOnly();
+    expect(line(r, 'ot-saturday')!.amount).toBe(round2(8.75 * rate * 1.5));
+    expect(line(r, 'ot-saturday')!.amount).toBe(206.51);
+    const ext = line(r, 'saturday-extension')!;
+    expect(ext).toMatchObject({ label: 'Saturday extension (normal rate)', quantity: 0.75, unit: 'hrs' });
+    expect(ext.rate).toBeCloseTo(rate, 10);
+    expect(ext.amount).toBe(round2(0.75 * rate));
+    expect(ext.amount).toBe(11.8);
+  });
+
+  it('override 1.25 h (7:00) and 1.75 h (7:30) pay at 1.0x hourly', () => {
+    expect(line(satOnly({ saturdayExtensionHours: 1.25 }), 'saturday-extension')!.amount).toBe(19.67);
+    expect(line(satOnly({ saturdayExtensionHours: 1.75 }), 'saturday-extension')!.amount).toBe(27.53);
+  });
+
+  it('override 0 removes the line; Sunday-only month has no extension line', () => {
+    expect(line(satOnly({ saturdayExtensionHours: 0 }), 'saturday-extension')).toBeUndefined();
+    expect(line(calculatePay({ ...none, sundayShifts: 1 }, cfg), 'saturday-extension')).toBeUndefined();
+  });
+
+  it('default derivation: 3 Saturdays with no override = 2.25 h', () => {
+    const ext = line(calculatePay({ ...none, normalShifts: 0, saturdayShifts: 3 }, cfg), 'saturday-extension')!;
+    expect(ext.quantity).toBe(2.25);
+    expect(ext.amount).toBe(round2(2.25 * rate));
+  });
+
+  it('calendar 7:30 on one Saturday (log mode): extension 1.75h × normal rate, 8.75h × 1.5x unchanged', () => {
+    const t = summariseEntries(setSaturdayEnd([], '2026-09-19', '0730'), cycle);
+    expect(t.saturdayExtensionHours).toBe(1.75);
+    const r = calculatePay({ ...t, deductions: cfg.defaultDeductions }, cfg);
+    expect(line(r, 'ot-saturday')!.amount).toBe(206.51);
+    expect(line(r, 'saturday-extension')!.amount).toBe(round2(1.75 * rate));
+    expect(line(r, 'saturday-extension')!.amount).toBe(27.53);
+  });
+
+  it('calendar 6:30 on one Saturday: extension 0.75h × normal rate', () => {
+    const t = summariseEntries(setSaturdayEnd([], '2026-09-19', '0630'), cycle);
+    const r = calculatePay({ ...t, deductions: cfg.defaultDeductions }, cfg);
+    expect(line(r, 'saturday-extension')!.amount).toBe(round2(0.75 * rate));
+  });
+
+  it('extension is part of gross: gross = sum of earnings lines, and exceeds the no-extension gross by its amount', () => {
+    const r = satOnly();
+    expect(r.gross).toBe(round2(r.earnings.reduce((s, e) => s + e.amount, 0)));
+    const without = satOnly({ saturdayExtensionHours: 0 });
+    expect(r.gross).toBe(round2(without.gross + line(r, 'saturday-extension')!.amount));
   });
 });

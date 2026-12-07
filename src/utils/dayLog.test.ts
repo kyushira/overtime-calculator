@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OtEntry } from '../types/payroll';
 import { getPayCycle } from './cycle';
 import { DEFAULT_CONFIG } from './defaults';
-import { applyHoldOption, clearCycle, holdOptionAllowed, markAllWorked, migrateEntries, nextDayStatus, setDayStatus, summariseEntries, tapDay, togglePublicHoliday } from './dayLog';
+import { applyHoldOption, clearCycle, holdOptionAllowed, markAllWorked, migrateEntries, nextDayStatus, setDayStatus, setSaturdayEnd, summariseEntries, tapDay, togglePublicHoliday } from './dayLog';
 import { calculatePay } from './payroll';
 
 const cfg = DEFAULT_CONFIG;
@@ -12,7 +12,7 @@ const TUE = '2026-09-15';
 const WED = '2026-09-16';
 const SAT = '2026-09-19';
 const SUN = '2026-09-20';
-const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0 };
+const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, saturdayExtensionHours: 0 };
 const status = (e: OtEntry[], iso: string) => e.find((x) => x.date === iso)?.status;
 
 describe('day tap cycle', () => {
@@ -130,7 +130,8 @@ describe('quick buttons', () => {
   it('All Saturdays / All Sundays / Clear cycle', () => {
     let e = markAllWorked([], cycle, 'saturday');
     e = markAllWorked(e, cycle, 'sunday');
-    expect(summariseEntries(e, cycle)).toEqual({ ...zero, saturdayShifts: 4, sundayShifts: 4 });
+    // 4 Saturdays at the default 6:30 clock-out = 4 × 0.75 h extension.
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, saturdayShifts: 4, sundayShifts: 4, saturdayExtensionHours: 3 });
     const outside: OtEntry = { id: 'x', date: '2026-10-20', status: 'worked' };
     expect(clearCycle([...e, outside], cycle)).toEqual([outside]);
   });
@@ -183,5 +184,52 @@ describe('calendar migration', () => {
     expect(once.map((x) => x.status)).toEqual(['otLong', 'ph']);
     expect(migrateEntries(once)).toEqual(once);
     expect(migrateEntries('nope')).toEqual([]);
+  });
+
+  it('keeps a valid Saturday clock-out, drops unknown values, adds no field when absent', () => {
+    const e = migrateEntries([
+      { id: 'a', date: SAT, status: 'worked', saturdayEnd: '0730' },
+      { id: 'b', date: '2026-09-26', status: 'worked', saturdayEnd: '0900' },
+      { id: 'c', date: '2026-10-03', status: 'worked' },
+      { id: 'd', date: '2026-10-10', status: 'worked', saturdayEnd: 730 },
+    ]);
+    expect(e).toEqual([
+      { id: 'a', date: SAT, status: 'worked', saturdayEnd: '0730' },
+      { id: 'b', date: '2026-09-26', status: 'worked' },
+      { id: 'c', date: '2026-10-03', status: 'worked' },
+      { id: 'd', date: '2026-10-10', status: 'worked' },
+    ]);
+    expect('saturdayEnd' in e[1]).toBe(false);
+    expect('saturdayEnd' in e[2]).toBe(false);
+    expect('saturdayEnd' in e[3]).toBe(false);
+    expect(migrateEntries(e)).toEqual(e);
+  });
+});
+
+describe('Saturday clock-out', () => {
+  it('mixed 0700 / 0730 / 0630 / no field: extension 1.25 + 1.75 + 0.75 + 0.75 = 4.5 h over 4 Saturdays', () => {
+    let e = setSaturdayEnd([], SAT, '0700');
+    e = setSaturdayEnd(e, '2026-09-26', '0730');
+    e = setSaturdayEnd(e, '2026-10-03', '0630');
+    e = setDayStatus(e, '2026-10-10', 'worked');
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, saturdayShifts: 4, saturdayExtensionHours: 4.5 });
+  });
+
+  it('setSaturdayEnd makes the day worked from PH; 6:30 omits the field; weekdays are unchanged', () => {
+    let e = setSaturdayEnd(togglePublicHoliday([], SAT), SAT, '0730');
+    expect(e).toHaveLength(1);
+    expect(e[0]).toMatchObject({ date: SAT, status: 'worked', saturdayEnd: '0730' });
+    e = setSaturdayEnd(e, SAT, '0630');
+    expect(e[0].status).toBe('worked');
+    expect('saturdayEnd' in e[0]).toBe(false);
+    expect(setSaturdayEnd([], TUE, '0730')).toEqual([]);
+  });
+
+  it('leaving the worked state drops the clock-out; PH counts no extension', () => {
+    const e = setSaturdayEnd([], SAT, '0730');
+    const ph = setDayStatus(e, SAT, 'ph');
+    expect('saturdayEnd' in ph[0]).toBe(false);
+    expect(summariseEntries(ph, cycle)).toEqual({ ...zero, publicHolidayShifts: 1 });
+    expect(summariseEntries(tapDay(e, SAT), cycle)).toEqual(zero); // tap → off
   });
 });

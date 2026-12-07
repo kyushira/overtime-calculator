@@ -70,6 +70,11 @@ export interface PayInput extends OtQuantities {
   normalShifts: number;
   /** Public holidays worked: paid exactly like a Sunday / rest day shift. */
   publicHolidayShifts: number;
+  /**
+   * Extra Saturday hours paid at normal rate (time past 5:45 AM). Omit to derive
+   * 0.75 h per Saturday shift (6:30 AM clock-out).
+   */
+  saturdayExtensionHours?: number;
   /** All non-CPF deductions applied this month. */
   deductions: Deduction[];
 }
@@ -127,12 +132,17 @@ export interface PayCycle {
  */
 export type DayStatus = 'worked' | 'ot' | 'otLong' | 'ph';
 
+/** Saturday clock-out time. Extra time past 5:45 AM is paid at normal rate. */
+export type SaturdayEnd = '0630' | '0700' | '0730';
+
 /** A dated calendar entry; its type (weekday / Sat / Sun) is inferred from the date. */
 export interface OtEntry {
   id: string;
   /** ISO date YYYY-MM-DD */
   date: string;
   status: DayStatus;
+  /** Worked Saturdays only. Omitted means 6:30 AM. */
+  saturdayEnd?: SaturdayEnd;
 }
 
 /** Totals derived from the calendar ("Pick dates" mode). */
@@ -140,6 +150,8 @@ export interface DayTotals extends OtQuantities {
   /** Weekdays marked worked / worked + OT (not public holidays). */
   normalShifts: number;
   publicHolidayShifts: number;
+  /** Extra Saturday hours at normal rate, summed over Saturday shifts. */
+  saturdayExtensionHours: number;
 }
 
 export type DayKind = 'weekday' | 'saturday' | 'sunday';
