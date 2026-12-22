@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { prefersReducedMotion, useTween } from '../hooks/useMotion';
+import { prefersReducedMotion } from '../hooks/useMotion';
 import type { PayResult } from '../types/payroll';
 import { money } from '../utils/format';
 
@@ -21,7 +21,8 @@ const MASK = 'S$ ••••';
 
 /** Value with a crossfade / blur to a mask when pay figures are hidden. The image label names the tile too. */
 function TileValue({ label, value, negative, hidden, hero }: { label: string; value: number; negative?: boolean; hidden: boolean; hero?: boolean }) {
-  const v = useTween(value, hero ? 600 : 400);
+  // Money is shown at its exact value on the first render and every change (no count-up tween).
+  const v = value;
   // After the fade-out, drop the real figure from the DOM so it can't be read or copied.
   const [gone, setGone] = useState(hidden);
   useEffect(() => {

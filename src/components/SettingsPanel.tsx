@@ -44,10 +44,12 @@ interface Props {
   config: PayrollConfig;
   onChange: (c: PayrollConfig) => void;
   onReset: () => void;
+  /** Start with the rules editor expanded (e.g. opened from the Calculator). */
+  startOpen?: boolean;
 }
 
-export function SettingsPanel({ config, onChange, onReset }: Props) {
-  const [open, setOpen] = useState(false);
+export function SettingsPanel({ config, onChange, onReset, startOpen = false }: Props) {
+  const [open, setOpen] = useState(startOpen);
   const { rules, cpf } = config;
 
   const setRules = (patch: Partial<PayrollConfig['rules']>) => onChange({ ...config, rules: { ...rules, ...patch } });

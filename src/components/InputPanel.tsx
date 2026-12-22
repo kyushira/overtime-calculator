@@ -24,6 +24,8 @@ interface Props {
   result: PayResult;
   /** Amounts hidden (eye toggle): no live S$ lines. */
   hidden: boolean;
+  /** Opens the pay-rules editor (Settings → Pay rules). */
+  onEditRules: () => void;
 }
 
 /**
@@ -35,8 +37,16 @@ function LiveAmount({ id, amount, tone }: { id?: string; amount: number | undefi
   return <span id={id} className={`mt-1 block text-right text-xs font-medium tabular-nums ${tone}`}>= {money(amount)}</span>;
 }
 
-export function InputPanel({ form, update, errors, warnings, cycle, quantities, normalShifts, publicHolidayShifts, fromCalendar, config, result, hidden }: Props) {
+export function InputPanel({ form, update, errors, warnings, cycle, quantities, normalShifts, publicHolidayShifts, fromCalendar, config, result, hidden, onEditRules }: Props) {
   const perShift = config.rules.shiftAllowancePerShift;
+  // Zero normal shifts is allowed (warning only): basic pay is still paid in full.
+  const noNormalShifts = normalShifts === 0 && !errors.normalShifts;
+  const noNormalShiftsWarning = (
+    <p role="status" className="mt-1 flex items-start gap-1.5 text-xs font-medium text-sat">
+      <TriangleAlert size={14} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
+      No normal shifts entered — basic pay still assumed in full
+    </p>
+  );
   const lineAmount = (key: string) => result.earnings.find((l) => l.key === key)?.amount;
   const { fullShiftHours, saturdayMultiplier, sundayMultiplier } = config.rules;
   // Live S$ id per OT / shift field: set only when the amount is shown (non-zero entry, not hidden).
@@ -91,6 +101,21 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
           </Field>
         </div>
 
+        <p className="-mt-2 flex flex-wrap items-center gap-x-1.5 text-[13px] text-slate-500">
+          <span>
+            Basic <span className="font-semibold tabular-nums text-slate-900">{hidden ? 'S$ ••••' : money(config.rules.basicSalary)}</span>
+          </span>
+          <span aria-hidden>·</span>
+          <button
+            type="button"
+            onClick={onEditRules}
+            aria-label="Edit basic salary in pay rules"
+            className="min-h-11 rounded-md px-2 font-medium text-slate-900 underline-offset-2 transition hover:underline active:scale-[0.97]"
+          >
+            edit
+          </button>
+        </p>
+
         <div>
           <SectionLabel className="mb-1.5">Shifts & overtime</SectionLabel>
           <Segmented
@@ -114,12 +139,14 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500">Auto-counted from weekdays marked worked. {money(perShift)} allowance each, weekend OT shifts included.</p>
+            {noNormalShifts && noNormalShiftsWarning}
           </div>
         ) : (
           <Field
             label="Normal shifts worked"
             error={errors.normalShifts}
             hint={`Weekday shifts only. ${money(perShift)} allowance each.`}
+            aside={noNormalShifts ? noNormalShiftsWarning : undefined}
           >
             <NumInput value={form.normalShifts} onChange={(v) => update({ normalShifts: v })} error={errors.normalShifts} step="1" suffix="shifts" ariaLabel="Normal shifts worked" />
           </Field>

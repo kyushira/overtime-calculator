@@ -16,7 +16,8 @@ export function parseNonNegative(raw: string, label: string, opts: { integer?: b
   const n = Number(s);
   if (!Number.isFinite(n)) return { value: 0, error: `${label} must be a number.` };
   if (n < 0) return { value: 0, error: `${label} can't be negative.` };
-  if (opts.integer && !Number.isInteger(n)) return { value: Math.floor(n), error: `${label} must be a whole number.` };
+  // Never floor silently: a fractional whole-number field is treated as 0 (not counted) until fixed.
+  if (opts.integer && !Number.isInteger(n)) return { value: 0, error: `${label} must be a whole number. Not counted until fixed.` };
   if (opts.max !== undefined && n > opts.max) return { value: opts.max, error: `${label} can't exceed ${opts.max}.` };
   return { value: n };
 }

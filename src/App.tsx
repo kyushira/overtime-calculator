@@ -67,6 +67,8 @@ export default function App({ module }: { module: Mode }) {
   const [summaryOpen, setSummaryOpen] = useState(false);
   // Bumped on reset so settings inputs remount with fresh values.
   const [settingsKey, setSettingsKey] = useState(0);
+  // Pay-rules editor starts expanded when opened from the Calculator's Basic "edit" link.
+  const [rulesOpen, setRulesOpen] = useState(false);
   // One theme state for the whole app: header toggle and Settings share it.
   const theme = useTheme();
   // Sticky KPI bar collapses to a slim row once the page is scrolled.
@@ -89,8 +91,15 @@ export default function App({ module }: { module: Mode }) {
   const summary = summaryVariant(tab);
 
   const goTo = (t: Tab) => {
+    setRulesOpen(false);
     setTab(t);
     window.scrollTo({ top: 0 });
+  };
+
+  // "Edit" next to Basic on the Calculator: open Settings with the pay-rules editor already expanded.
+  const editRules = () => {
+    goTo('settings');
+    setRulesOpen(true);
   };
 
   const applyCombo = (q: OtQuantities) => {
@@ -261,6 +270,7 @@ export default function App({ module }: { module: Mode }) {
                   config={config}
                   result={result}
                   hidden={hidePay}
+                  onEditRules={editRules}
                 />
                 <div className="min-w-0 space-y-4">
                   {cycle && <CycleInfo cycle={cycle} />}
@@ -271,7 +281,7 @@ export default function App({ module }: { module: Mode }) {
               </div>
             )}
 
-            {tab === 'breakdown' && <Breakdown result={result} />}
+            {tab === 'breakdown' && <Breakdown result={result} rules={config.rules} />}
 
             {tab === 'target' && (
               <TargetMode
@@ -309,6 +319,7 @@ export default function App({ module }: { module: Mode }) {
                 <AppearanceCard theme={theme.pref} onThemeChange={theme.setPref} />
                 <SettingsPanel
                   key={settingsKey}
+                  startOpen={rulesOpen}
                   config={config}
                   onChange={setConfig}
                   onReset={() => {

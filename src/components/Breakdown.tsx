@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
-import type { LineItem, PayResult } from '../types/payroll';
+import type { LineItem, PayResult, PayRules } from '../types/payroll';
 import { money, num } from '../utils/format';
+import { hourlyRate } from '../utils/payroll';
 import { Card, SectionLabel } from './ui';
 
 /** Visual category for an earnings/deduction line (icon tint + chart colour). */
@@ -52,10 +53,20 @@ const R = 2;
 function GrossSplit({ result }: { result: PayResult }) {
   const order: Cat[] = ['basic', 'allowance', 'weekday', 'saturday', 'sunday', 'ph'];
   const sums = new Map<Cat, number>();
-  for (const e of result.earnings) sums.set(catOf(e.key), (sums.get(catOf(e.key)) ?? 0) + e.amount);
+  const exts = new Map<Cat, number>();
+  for (const e of result.earnings) {
+    const c = catOf(e.key);
+    sums.set(c, (sums.get(c) ?? 0) + e.amount);
+    // Clock-out extension lines are folded into their weekend column; keep them separate for the sub-label.
+    if (e.key.endsWith('-extension')) exts.set(c, (exts.get(c) ?? 0) + e.amount);
+  }
   // Public holiday only gets a column when there is one.
   const parts = order
-    .map((c) => ({ cat: c, amount: Math.round((sums.get(c) ?? 0) * 100) / 100 }))
+    .map((c) => {
+      const amount = Math.round((sums.get(c) ?? 0) * 100) / 100;
+      const ext = Math.round((exts.get(c) ?? 0) * 100) / 100;
+      return { cat: c, amount, ext, base: Math.round((amount - ext) * 100) / 100 };
+    })
     .filter((p) => p.cat !== 'ph' || p.amount > 0);
   const max = Math.max(...parts.map((p) => p.amount), 1);
   const gross = result.gross || 1;
@@ -108,7 +119,14 @@ function GrossSplit({ result }: { result: PayResult }) {
           {parts.map((p, i) => (
             <li key={p.cat} className="flex items-center gap-3 py-2 text-sm">
               <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: CAT[p.cat].fill }} />
-              <span className="min-w-0 flex-1 truncate text-slate-700">{CAT[p.cat].label}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-slate-700">{CAT[p.cat].label}</span>
+                {p.ext > 0 && (
+                  <span className="block text-xs tabular-nums text-slate-400">
+                    {num(p.base)} + {num(p.ext)} clock-out ext.
+                  </span>
+                )}
+              </span>
               <span className="hidden w-24 sm:block">
                 <span className="block h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <span
@@ -131,8 +149,8 @@ function GrossSplit({ result }: { result: PayResult }) {
 /* Line-by-line table                                                  */
 /* ------------------------------------------------------------------ */
 
-export function Breakdown({ result }: { result: PayResult }) {
-  const Row = ({ item, negative, cat }: { item: LineItem; negative?: boolean; cat: Cat }) => (
+export function Breakdown({ result, rules }: { result: PayResult; rules: PayRules }) {
+  const Row = ({ item, negative, cat, note }: { item: LineItem; negative?: boolean; cat: Cat; note?: string }) => (
     <tr className="border-t border-slate-100 transition-colors duration-150 hover:bg-slate-50">
       <td className="py-2.5 pr-2 pl-3 sm:pl-4">
         <div className="flex items-center gap-2.5">
@@ -144,6 +162,7 @@ export function Breakdown({ result }: { result: PayResult }) {
                 {num(item.quantity)} {item.unit} × {money(item.rate ?? 0)}
               </div>
             )}
+            {note && <div className="text-xs text-slate-400">{note}</div>}
           </div>
         </div>
       </td>
@@ -185,18 +204,26 @@ export function Breakdown({ result }: { result: PayResult }) {
               <Total label="Gross pay" value={result.gross} />
 
               <Group>Deductions</Group>
-              <Row cat="deduction" item={{ key: 'cpf', label: `CPF employee (${+(result.cpfRate * 100).toFixed(2)}%)`, amount: result.cpf }} negative />
+              <Row cat="deduction" item={{ key: 'cpf', label: `CPF employee (${+(result.cpfRate * 100).toFixed(2)}%)`, amount: result.cpf }} negative note="rounded down to the dollar" />
               {result.otherDeductions.map((d) => <Row key={d.key} cat="deduction" item={d} negative />)}
               <Total label="Total deductions" value={result.totalDeductions} />
               <Total label="Net pay" value={result.net} strong />
             </tbody>
           </table>
         </div>
-        <p className="px-4 py-4 text-xs leading-relaxed text-slate-500 sm:px-5">
-          Hourly rate = 12 × basic ÷ (52 × weekly hours). Weekday OT = hours × hourly × multiplier. Saturday = full shift hours × hourly × multiplier,
-          plus time past 5:45 AM at the normal hourly rate (¾ hr for a 6:30 clock-out, 1¼ at 7:00, 1¾ at 7:30). Sunday and public holiday = full shift hours × hourly × multiplier
-          ({money(result.rates.sundayPerShift)} per Sunday / PH shift); Sundays also get the same time past 5:45 AM at the normal hourly rate. CPF is rounded down to the dollar.
-        </p>
+        <div className="space-y-1.5 px-4 py-4 text-xs leading-relaxed text-slate-500 sm:px-5">
+          <p>Hourly rate = 12 × basic ÷ (52 × {num(rules.weeklyHours)} weekly hours) = {money(hourlyRate(rules))}/hr.</p>
+          <p>Weekday OT = OT hours × hourly × {num(rules.weekdayOtMultiplier)}.</p>
+          <p>
+            Saturday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.saturdayMultiplier)} + clock-out extension hrs × hourly (normal rate).
+            Extension = time past 5:45 AM: 0.75 hr for a 6:30 clock-out, 1.25 at 7:00, 1.75 at 7:30.
+          </p>
+          <p>
+            Sunday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.sundayMultiplier)} + clock-out extension hrs × hourly (normal rate), same extension as Saturday.
+            Public holiday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.sundayMultiplier)} (no extension).
+          </p>
+          <p>Shift allowance is added per shift worked. CPF is rounded down to the dollar.</p>
+        </div>
       </Card>
     </div>
   );
