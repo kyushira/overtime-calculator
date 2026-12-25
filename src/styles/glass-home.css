@@ -50,13 +50,22 @@
 /* Dark hero sits on a lavender tint: lift its secondary text and the amber status line so they
    clear 4.5:1 over the bright blob (measured, see report). Light theme keeps the token colours. */
 :root.dark .home-screen .home-hero .text-slate-500 {
-  color: #f1f2f8;
+  color: #ffffff;
 }
 :root.dark .home-screen .home-hero .text-slate-400 {
-  color: #f1f2f8;
+  color: #ffffff;
 }
 :root.dark .home-screen .home-hero .text-sat {
   color: #ffe2b8;
+}
+/* Light hero: the lavender tint is light, so the grey and amber status text is darkened to clear
+   4.5:1 (measured worst case over the tint). */
+:root:not(.dark) .home-screen .home-hero .text-slate-500,
+:root:not(.dark) .home-screen .home-hero .text-slate-400 {
+  color: #3b4150;
+}
+:root:not(.dark) .home-screen .home-hero .text-sat {
+  color: #5e3805;
 }
 
 /* Free-share chip inside the hero: a nested inset, pill-shaped. */

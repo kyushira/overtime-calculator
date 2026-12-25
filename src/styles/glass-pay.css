@@ -54,6 +54,16 @@
   backdrop-filter: none;
 }
 
+/* Dark: Tailwind text-slate-400 (#8f97ab) sits under 4.5:1 on the dark glass card; lift it for cards only. */
+:root.dark .pay-screen .glass .text-slate-400,
+:root.dark .pay-screen .glass .text-slate-500 {
+  color: #dde2ec;
+}
+/* Dark: the pharmacy/hold accent (#6aa6ff) on the inset fill is under 4.5:1 at 18px/700; lighten it on the glass inset only. */
+:root.dark .pay-screen .glass-inset .text-ph {
+  color: #a9cfff;
+}
+
 /* Nested fills become .glass-inset (no backdrop-filter). Keep their own padding. */
 .pay-screen .glass-inset {
   padding: 12px;
