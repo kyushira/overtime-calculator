@@ -21,7 +21,7 @@ const CAT: Record<Cat, { label: string; short?: string; tint: string; ring: stri
 function catOf(key: string): Cat {
   if (key === 'basic') return 'basic';
   if (key === 'transport' || key === 'shift-allowance') return 'allowance';
-  if (key === 'ot-weekday') return 'weekday';
+  if (key === 'ot-weekday' || key === 'normal-extension') return 'weekday';
   if (key === 'ot-saturday' || key === 'saturday-extension') return 'saturday';
   if (key === 'ot-sunday' || key === 'sunday-extension') return 'sunday';
   if (key === 'ot-ph') return 'ph';
@@ -214,6 +214,10 @@ export function Breakdown({ result, rules }: { result: PayResult; rules: PayRule
         <div className="space-y-1.5 px-4 py-4 text-xs leading-relaxed text-slate-500 sm:px-5">
           <p>Hourly rate = 12 × basic ÷ (52 × {num(rules.weeklyHours)} weekly hours) = {money(hourlyRate(rules))}/hr.</p>
           <p>Weekday OT = OT hours × hourly × {num(rules.weekdayOtMultiplier)}.</p>
+          <p>
+            Normal shift extension = shifts × clock-out extension hrs × hourly × {num(rules.weekdayOtMultiplier)}. Extension = time past 5:45 AM:
+            0.75 hr for a 6:30 clock-out, 1.25 at 7:00, 1.75 at 7:30.
+          </p>
           <p>
             Saturday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.saturdayMultiplier)} + clock-out extension hrs × hourly (normal rate).
             Extension = time past 5:45 AM: 0.75 hr for a 6:30 clock-out, 1.25 at 7:00, 1.75 at 7:30.

@@ -1,10 +1,17 @@
 import { Lock, Plus, TriangleAlert, X } from 'lucide-react';
 import type { FormErrors, FormState } from '../types/form';
 import { useId } from 'react';
-import type { OtQuantities, PayCycle, PayrollConfig, PayResult } from '../types/payroll';
+import type { OtQuantities, PayCycle, PayrollConfig, PayResult, SaturdayEnd } from '../types/payroll';
 import { money, MONTHS, num } from '../utils/format';
+import { normalExtraHours } from '../utils/payroll';
 import { OtLog } from './OtLog';
 import { Card, ErrorText, Field, inputClass, NumInput, SectionLabel, Segmented } from './ui';
+
+const NORMAL_CLOCK_OUTS: { value: SaturdayEnd; label: string }[] = [
+  { value: '0630', label: '6:30 AM' },
+  { value: '0700', label: '7:00 AM' },
+  { value: '0730', label: '7:30 AM' },
+];
 
 interface Props {
   form: FormState;
@@ -151,6 +158,19 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
             <NumInput value={form.normalShifts} onChange={(v) => update({ normalShifts: v })} error={errors.normalShifts} step="1" suffix="shifts" ariaLabel="Normal shifts worked" />
           </Field>
         )}
+
+        <div>
+          <div className="mb-1.5 text-[13px] font-medium text-slate-700">Normal shift clock-out</div>
+          <Segmented
+            ariaLabel="Normal shift clock-out"
+            value={form.normalShiftEnd ?? '0630'}
+            options={NORMAL_CLOCK_OUTS}
+            onChange={(v) => update({ normalShiftEnd: v })}
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Time past 5:45 AM on every normal shift, paid at {num(config.rules.weekdayOtMultiplier)}x ({num(normalExtraHours(form.normalShiftEnd))} hrs each).
+          </p>
+        </div>
 
         {form.inputMode === 'totals' || !cycle ? (
           <div className="grid grid-cols-2 gap-3">

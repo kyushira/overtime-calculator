@@ -46,6 +46,11 @@ export function sundayExtraHours(end?: SaturdayEnd): number {
   return clockOutExtraHours(end);
 }
 
+/** Hours past 5:45 AM on a normal weekday shift, paid at 1.5x (weekday OT rate). */
+export function normalExtraHours(end?: SaturdayEnd): number {
+  return clockOutExtraHours(end);
+}
+
 /* ------------------------------------------------------------------ */
 /* Rates (formula basis: hours × hourly rate × multiplier)             */
 /* ------------------------------------------------------------------ */
@@ -130,6 +135,18 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
       amount: round2(input.weekdayOtHours * rates.weekdayPerHour),
     });
   }
+  // Time past 5:45 AM on normal weekday shifts: paid at the weekday OT rate (1.5x).
+  const normalExt = round2(input.normalExtensionHours ?? input.normalShifts * 0.75);
+  if (normalExt > 0) {
+    earnings.push({
+      key: 'normal-extension',
+      label: `Normal shift extension (${rules.weekdayOtMultiplier}x)`,
+      quantity: normalExt,
+      unit: 'hrs',
+      rate: rates.weekdayPerHour,
+      amount: round2(normalExt * rates.weekdayPerHour),
+    });
+  }
   if (input.saturdayShifts > 0) {
     earnings.push({
       key: 'ot-saturday',
@@ -197,7 +214,35 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
 
   const totalDeductions = round2(cpf + otherDeductions.reduce((s, d) => s + d.amount, 0));
 
-  return { rates, earnings, gross, cpf, cpfRate, otherDeductions, totalDeductions, net: round2(gross - totalDeductions) };
+  return {
+    rates,
+    earnings,
+    gross,
+    totalOtHours: totalOtHours(input, rules),
+    cpf,
+    cpfRate,
+    otherDeductions,
+    totalDeductions,
+    net: round2(gross - totalDeductions),
+  };
+}
+
+/**
+ * Total OT this month in hours. Not rate-weighted, and only OT-type hours:
+ *   weekday OT hours
+ * + normal-shift clock-out extension hours
+ * + Saturday, Sunday and PH shifts × full shift hours (8.75)
+ * + Saturday and Sunday clock-out extension hours (the same quantities the
+ *   saturday-extension / sunday-extension lines use).
+ * Normal shifts' base hours are not OT, so only their extension counts.
+ */
+export function totalOtHours(input: PayInput, rules: PayRules): number {
+  const ph = input.publicHolidayShifts ?? 0;
+  const normalExt = round2(input.normalExtensionHours ?? input.normalShifts * 0.75);
+  const satExt = round2(input.saturdayExtensionHours ?? input.saturdayShifts * 0.75);
+  const sunExt = round2(input.sundayExtensionHours ?? input.sundayShifts * 0.75);
+  const fullShifts = input.saturdayShifts + input.sundayShifts + ph;
+  return round2(input.weekdayOtHours + normalExt + fullShifts * rules.fullShiftHours + satExt + sunExt);
 }
 
 /* ------------------------------------------------------------------ */
@@ -207,11 +252,17 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
 /**
  * Target mode's fixed base, independent of anything typed on the Calculator
  * tab or tapped on the calendar: basic + transport + shift allowance for
- * `rules.targetNormalShifts` normal shifts, no OT / weekends / public holidays,
+ * `rules.targetNormalShifts` normal shifts, no OT / weekends / public holidays /
+ * normal-shift clock-out extension (normalExtensionHours: 0, like PHs),
  * deductions = CPF + the fixed deductions from Settings only (no custom ones).
  */
 export function targetBase(config: PayrollConfig): Omit<PayInput, keyof OtQuantities> {
-  return { normalShifts: config.rules.targetNormalShifts, publicHolidayShifts: 0, deductions: config.defaultDeductions };
+  return {
+    normalShifts: config.rules.targetNormalShifts,
+    publicHolidayShifts: 0,
+    normalExtensionHours: 0,
+    deductions: config.defaultDeductions,
+  };
 }
 
 /**
@@ -221,7 +272,8 @@ export function targetBase(config: PayrollConfig): Omit<PayInput, keyof OtQuanti
  * Every added Saturday / Sunday also earns one shift allowance; weekday OT hours don't.
  * Public holidays are never added (you don't choose to work them). Target mode's
  * base comes from targetBase(), which sets publicHolidayShifts: 0, so PHs entered
- * on the calendar are not in the base. Any `base.publicHolidayShifts` a caller does
+ * on the calendar are not in the base, and neither is the normal-shift clock-out
+ * extension (targetBase sets normalExtensionHours: 0). Any `base.publicHolidayShifts` a caller does
  * pass is included in every run, including the base net.
  */
 export function findMinimumCombo(

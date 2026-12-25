@@ -2,7 +2,7 @@ import type { FormErrors, FormState } from '../types/form';
 import type { Deduction, OtQuantities, PayCycle, PayInput, PayResult, PayrollConfig } from '../types/payroll';
 import { getPayCycle } from './cycle';
 import { summariseEntries } from './dayLog';
-import { calculatePay, mergeDeductions } from './payroll';
+import { calculatePay, mergeDeductions, normalExtraHours } from './payroll';
 import { parseNonNegative, validateMonthYear } from './validation';
 
 export interface ComputedPay {
@@ -70,12 +70,16 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
     amount: take(`deduction-${d.id}`, parseNonNegative(d.amount, 'Amount')),
   }));
 
+  // One clock-out setting for every normal shift, in both modes (counts come from the calendar or typed in).
+  const normalExtensionHours = normalShifts * normalExtraHours(form.normalShiftEnd);
+
   const input: PayInput = {
     ...quantities,
     normalShifts,
     publicHolidayShifts,
     saturdayExtensionHours,
     sundayExtensionHours,
+    normalExtensionHours,
     deductions: mergeDeductions(config.defaultDeductions, custom),
   };
 

@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { getPayCycle } from './cycle';
 import { applyHoldOption, markAllWorked, setSaturdayEnd, setSundayEnd, summariseEntries, togglePublicHoliday } from './dayLog';
 import { DEFAULT_CONFIG } from './defaults';
-import { calculateEmployeeCpf, calculatePay, findMinimumCombo, formulaRates, hourlyRate, round2, saturdayExtraHours, sundayExtraHours, targetBase } from './payroll';
+import {
+  calculateEmployeeCpf,
+  calculatePay,
+  findMinimumCombo,
+  formulaRates,
+  hourlyRate,
+  normalExtraHours,
+  round2,
+  saturdayExtraHours,
+  sundayExtraHours,
+  targetBase,
+  totalOtHours,
+} from './payroll';
 
 const cfg = DEFAULT_CONFIG;
 const none = { normalShifts: 22, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, deductions: cfg.defaultDeductions };
@@ -36,19 +48,26 @@ describe('CPF', () => {
 });
 
 describe('default month', () => {
-  it('22 normal shifts, no OT: gross 3430, CPF 686, net 2734.00', () => {
+  it('22 normal shifts, no OT: gross 3819.42 (3430 + 389.42 normal extension), CPF 763, net 3046.42', () => {
     const r = calculatePay(none, cfg);
     expect(line(r, 'shift-allowance')!.amount).toBe(330);
-    expect(r.gross).toBe(3430);
-    expect(r.cpf).toBe(686);
-    expect(r.net).toBe(2734);
+    // Pre-existing lines are unchanged; the only addition is the normal-shift extension.
+    expect(r.earnings.map((e) => [e.key, e.amount])).toEqual([
+      ['basic', 3000],
+      ['transport', 100],
+      ['shift-allowance', 330],
+      ['normal-extension', 389.42],
+    ]);
+    expect(r.gross).toBe(3819.42);
+    expect(r.cpf).toBe(763);
+    expect(r.net).toBe(3046.42);
   });
 
   it('uses the CPF employee rate from settings', () => {
     const c = { ...cfg, cpf: { ...cfg.cpf, employeeRate: 0.15 } };
     const r = calculatePay(none, c);
     expect(r.cpfRate).toBe(0.15);
-    expect(r.cpf).toBe(514); // floor(0.15 × 3430)
+    expect(r.cpf).toBe(572); // floor(0.15 × 3819.42)
   });
 });
 
@@ -74,17 +93,18 @@ describe('public holiday worked', () => {
     expect(line(ph, 'ot-ph')!.rate).toBe(line(sun, 'ot-sunday')!.rate);
     // A Sunday also carries its 0.75 h normal-rate extension (11.80); a PH does not.
     expect(ph.gross).toBe(round2(sun.gross - line(sun, 'sunday-extension')!.amount));
-    expect(ph.gross).toBe(round2(3430 + 275.35 + 15));
+    expect(ph.gross).toBe(round2(3430 + 389.42 + 275.35 + 15));
   });
 
-  it('example: 22 normal shifts (2 at +1.25h) + 1 PH → gross 3779.35, CPF 755, net 3014.35', () => {
+  it('example: 22 normal shifts (2 at +1.25h) + 1 PH → gross 4168.77, CPF 833, net 3325.77', () => {
     const r = calculatePay({ ...none, weekdayOtHours: 2.5, publicHolidayShifts: 1 }, cfg);
     expect(line(r, 'shift-allowance')!.amount).toBe(345);
     expect(line(r, 'ot-weekday')!.amount).toBe(59);
     expect(line(r, 'ot-ph')!.amount).toBe(275.35);
-    expect(r.gross).toBe(3779.35);
-    expect(r.cpf).toBe(755);
-    expect(r.net).toBe(3014.35);
+    expect(line(r, 'normal-extension')!.amount).toBe(389.42);
+    expect(r.gross).toBe(4168.77);
+    expect(r.cpf).toBe(833);
+    expect(r.net).toBe(3325.77);
   });
 });
 
@@ -105,7 +125,7 @@ describe('pay cycle', () => {
 });
 
 describe('target mode', () => {
-  const base = { normalShifts: 22, publicHolidayShifts: 0, deductions: cfg.defaultDeductions };
+  const base = { normalShifts: 22, publicHolidayShifts: 0, normalExtensionHours: 0, deductions: cfg.defaultDeductions };
   const limits = { maxSundays: 4, maxSaturdays: 4, maxWeekdayOtHours: 22, weekdayStep: 1 };
 
   it('uses Sundays first', () => {
@@ -125,13 +145,19 @@ describe('target mode', () => {
   });
 
   it('fixed base with defaults: 22 shifts, no OT / PH → gross 3430, CPF 686, net 2734.00', () => {
-    expect(targetBase(cfg)).toEqual({ normalShifts: 22, publicHolidayShifts: 0, deductions: cfg.defaultDeductions });
+    expect(targetBase(cfg)).toEqual({ normalShifts: 22, publicHolidayShifts: 0, normalExtensionHours: 0, deductions: cfg.defaultDeductions });
     const t = findMinimumCombo(1, targetBase(cfg), cfg, limits);
     expect(t.baseNet).toBe(2734);
     const baseRun = calculatePay({ ...targetBase(cfg), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, cfg);
     expect([baseRun.gross, baseRun.cpf, baseRun.totalDeductions]).toEqual([3430, 686, 696]);
     // Public holidays are never a fill option.
     expect(Object.keys(t.combo).sort()).toEqual(['saturdayShifts', 'sundayShifts', 'weekdayOtHours']);
+  });
+
+  it('targetBase has no normal-shift extension: no normal-extension line, net 2734', () => {
+    const r = calculatePay({ ...targetBase(cfg), weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0 }, cfg);
+    expect(line(r, 'normal-extension')).toBeUndefined();
+    expect(r.net).toBe(2734);
   });
 
   it('base and result do not change with Calculator inputs (calendar, PHs, custom deductions, normal shifts)', () => {
@@ -161,7 +187,7 @@ describe('target mode', () => {
   it('"Normal shifts for target" setting changes the base', () => {
     const c = { ...cfg, rules: { ...cfg.rules, targetNormalShifts: 20 } };
     const t = findMinimumCombo(1, targetBase(c), c, limits);
-    expect(t.baseNet).toBe(calculatePay({ ...none, normalShifts: 20 }, c).net);
+    expect(t.baseNet).toBe(calculatePay({ ...none, normalShifts: 20, normalExtensionHours: 0 }, c).net);
     expect(t.baseNet).toBe(2710); // 3400 gross − 680 CPF − 10
   });
 
@@ -322,5 +348,87 @@ describe('Sunday extension (time past 5:45 AM at normal rate)', () => {
     const r = calculatePay({ ...none, normalShifts: 0, saturdayShifts: 1, sundayShifts: 1 }, cfg);
     expect(line(r, 'saturday-extension')!.amount).toBe(11.8);
     expect(line(r, 'sunday-extension')!.amount).toBe(11.8);
+  });
+});
+
+describe('Normal shift clock-out extension (1.5x)', () => {
+  const rate = 36000 / 2288; // 12 × 3000 ÷ (52 × 44) = 15.7343…
+  const tenShifts = (over: Partial<Parameters<typeof calculatePay>[0]> = {}) =>
+    calculatePay({ ...none, normalShifts: 10, ...over }, cfg);
+
+  it('extra hours by clock-out: 6:30 = 0.75, 7:00 = 1.25, 7:30 = 1.75; undefined = 6:30', () => {
+    expect(normalExtraHours()).toBe(0.75);
+    expect(normalExtraHours('0630')).toBe(0.75);
+    expect(normalExtraHours('0700')).toBe(1.25);
+    expect(normalExtraHours('0730')).toBe(1.75);
+  });
+
+  it('10 normal shifts at 6:30: 7.5 h × hourly × 1.5 = 177.01, on its own line, base pay unchanged', () => {
+    const r = tenShifts({ normalExtensionHours: 7.5 });
+    expect(line(r, 'normal-extension')).toMatchObject({ label: 'Normal shift extension (1.5x)', quantity: 7.5, unit: 'hrs' });
+    expect(line(r, 'normal-extension')!.rate).toBeCloseTo(rate * 1.5, 10);
+    expect(line(r, 'normal-extension')!.amount).toBe(round2(7.5 * rate * 1.5));
+    expect(line(r, 'normal-extension')!.amount).toBe(177.01);
+    // Base normal-shift pay is untouched: basic, transport and the flat allowance.
+    expect(line(r, 'basic')!.amount).toBe(3000);
+    expect(line(r, 'transport')!.amount).toBe(100);
+    expect(line(r, 'shift-allowance')!.amount).toBe(150);
+  });
+
+  it('10 normal shifts at 7:00: 12.5 h → 295.02; at 7:30: 17.5 h → 413.02', () => {
+    expect(line(tenShifts({ normalExtensionHours: 12.5 }), 'normal-extension')!.amount).toBe(295.02);
+    expect(line(tenShifts({ normalExtensionHours: 17.5 }), 'normal-extension')!.amount).toBe(413.02);
+    expect(line(tenShifts({ normalExtensionHours: 12.5 }), 'normal-extension')!.quantity).toBe(12.5);
+    expect(line(tenShifts({ normalExtensionHours: 17.5 }), 'normal-extension')!.quantity).toBe(17.5);
+  });
+
+  it('default when the override is missing: 10 normal shifts = 7.5 h (6:30)', () => {
+    const r = calculatePay({ ...none, normalShifts: 10 }, cfg);
+    expect(line(r, 'normal-extension')).toEqual(line(tenShifts({ normalExtensionHours: 7.5 }), 'normal-extension'));
+    expect(line(r, 'normal-extension')!.quantity).toBe(7.5);
+  });
+
+  it('line is absent with no normal shifts, or with a zero extension', () => {
+    expect(line(calculatePay({ ...none, normalShifts: 0 }, cfg), 'normal-extension')).toBeUndefined();
+    expect(line(tenShifts({ normalExtensionHours: 0 }), 'normal-extension')).toBeUndefined();
+  });
+
+  it('gross rises by exactly the extension amount; every other line is unchanged', () => {
+    const without = tenShifts({ normalExtensionHours: 0 });
+    const withExt = tenShifts({ normalExtensionHours: 7.5 });
+    expect(round2(withExt.gross - without.gross)).toBe(line(withExt, 'normal-extension')!.amount);
+    expect(withExt.earnings.filter((e) => e.key !== 'normal-extension')).toEqual(without.earnings);
+  });
+
+  it('is counted in the total OT hours (see totalOtHours below)', () => {
+    expect(tenShifts().totalOtHours).toBe(7.5);
+  });
+});
+
+describe('Total OT this month (hours only)', () => {
+  const allZero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, deductions: [] };
+
+  it('all-zero month → 0 hrs', () => {
+    expect(totalOtHours(allZero, cfg.rules)).toBe(0);
+    expect(calculatePay(allZero, cfg).totalOtHours).toBe(0);
+  });
+
+  it('weekday OT + normal ext + Sat/Sun/PH with their extensions: 2.5 + 7.5 + 35 + 1.5 + 0.75 = 47.25', () => {
+    // 2.5 weekday OT h; 10 normal shifts × 0.75 h; (2 Sat + 1 Sun + 1 PH) × 8.75 h; Sat 2 × 0.75 h; Sun 1 × 0.75 h.
+    const input = { normalShifts: 10, weekdayOtHours: 2.5, saturdayShifts: 2, sundayShifts: 1, publicHolidayShifts: 1, deductions: [] };
+    expect(totalOtHours(input, cfg.rules)).toBe(47.25);
+    expect(calculatePay(input, cfg).totalOtHours).toBe(47.25);
+  });
+
+  it('uses the exact extension quantities when overridden: 2.5 + 12.5 + 35 + 2 + 1.75 = 53.75', () => {
+    const input = {
+      normalShifts: 10, weekdayOtHours: 2.5, saturdayShifts: 2, sundayShifts: 1, publicHolidayShifts: 1,
+      normalExtensionHours: 12.5, saturdayExtensionHours: 2, sundayExtensionHours: 1.75, deductions: [],
+    };
+    expect(totalOtHours(input, cfg.rules)).toBe(53.75);
+  });
+
+  it('normal shifts add only their extension, never their base hours: 22 shifts → 16.5 h', () => {
+    expect(calculatePay(none, cfg).totalOtHours).toBe(16.5);
   });
 });

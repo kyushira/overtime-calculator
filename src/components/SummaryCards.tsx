@@ -90,9 +90,14 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
 
   return (
     <div>
-      <p className="mb-2 text-[13px] text-slate-500">
-        Payout <span className="font-semibold text-slate-900">{periodLabel ?? 'pick a valid month'}</span>
-      </p>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px] text-slate-500">
+        <p>
+          Payout <span className="font-semibold text-slate-900">{periodLabel ?? 'pick a valid month'}</span>
+        </p>
+        <p>
+          Total OT this month <span className="font-bold tabular-nums text-slate-900">{result.totalOtHours.toFixed(2)} hrs</span>
+        </p>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {tiles.map((t, i) => (
           <div

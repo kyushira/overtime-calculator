@@ -138,7 +138,7 @@ describe('quick buttons', () => {
 });
 
 describe('dates → pay', () => {
-  it('22 weekdays (2 at +1.25h) + 1 PH day → net 3014.35', () => {
+  it('22 weekdays (2 at +1.25h) + 1 PH day → gross 4168.77, net 3325.77', () => {
     let e = markAllWorked([], cycle, 'weekday');
     e = applyHoldOption(e, TUE, 'otLong'); // hold menu → +1¼ hr OT
     e = applyHoldOption(e, WED, 'otLong');
@@ -146,8 +146,9 @@ describe('dates → pay', () => {
     const t = summariseEntries(e, cycle);
     expect(t).toEqual({ ...zero, normalShifts: 22, weekdayOtHours: 2.5, publicHolidayShifts: 1 });
     const r = calculatePay({ ...t, deductions: cfg.defaultDeductions }, cfg);
-    expect(r.gross).toBe(3779.35);
-    expect(r.net).toBe(3014.35);
+    // Was 3779.35 / 3014.35 before the normal-shift extension (+389.42 gross, CPF 755 → 833).
+    expect(r.gross).toBe(4168.77);
+    expect(r.net).toBe(3325.77);
   });
 });
 

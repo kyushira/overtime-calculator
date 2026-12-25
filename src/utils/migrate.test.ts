@@ -33,7 +33,7 @@ describe('saved-settings migration', () => {
     expect(c.cpf.employeeRate).toBe(0.17); // user edit kept
     expect(c.defaultDeductions[0].amount).toBe(14);
     const r = calculatePay({ normalShifts: 22, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, deductions: c.defaultDeductions }, c);
-    expect(r.gross).toBe(3430);
+    expect(r.gross).toBe(3819.42); // 3430 + 389.42 normal-shift extension (6:30 default)
   });
 
   it('keeps a valid current config unchanged', () => {
@@ -68,6 +68,13 @@ describe('saved-settings migration', () => {
     for (const k of ['shifts', 'basis', 'cpfRateOverride']) expect(k in f).toBe(false);
     expect(migrateForm(42, initialForm)).toEqual(initialForm);
     expect(migrateForm({ inputMode: 'weird' }, initialForm).inputMode).toBe('totals');
+  });
+
+  it('normal-shift clock-out: kept when valid, otherwise defaults to 6:30 (backward compatible)', () => {
+    expect(migrateForm({ normalShiftEnd: '0730' }, initialForm).normalShiftEnd).toBe('0730');
+    expect(migrateForm({ normalShiftEnd: '0700' }, initialForm).normalShiftEnd).toBe('0700');
+    expect(migrateForm({}, initialForm).normalShiftEnd).toBe('0630');
+    expect(migrateForm({ normalShiftEnd: '1200' }, initialForm).normalShiftEnd).toBe('0630');
   });
 });
 

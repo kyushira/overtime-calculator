@@ -80,6 +80,11 @@ export interface PayInput extends OtQuantities {
    * 0.75 h per Sunday shift (6:30 AM clock-out).
    */
   sundayExtensionHours?: number;
+  /**
+   * Extra hours on normal weekday shifts (time past 5:45 AM), paid at 1.5x.
+   * Omit to derive 0.75 h per normal shift (6:30 AM clock-out).
+   */
+  normalExtensionHours?: number;
   /** All non-CPF deductions applied this month. */
   deductions: Deduction[];
 }
@@ -106,6 +111,8 @@ export interface PayResult {
   rates: OtRates;
   earnings: LineItem[];
   gross: number;
+  /** Total OT this month in hours (not rate-weighted). See totalOtHours(). */
+  totalOtHours: number;
   cpf: number;
   cpfRate: number;
   otherDeductions: LineItem[];
