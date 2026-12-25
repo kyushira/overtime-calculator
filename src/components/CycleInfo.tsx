@@ -10,7 +10,7 @@ export function CycleInfo({ cycle }: { cycle: PayCycle }) {
     { label: 'Pay day', value: formatDate(cycle.payDate) },
   ];
   return (
-    <Card title={`${MONTHS[cycle.month - 1]} ${cycle.year} payout cycle`} index={1}>
+    <Card title={`${MONTHS[cycle.month - 1]} ${cycle.year} payout cycle`} index={1} className="glass">
       <dl className="grid gap-3 sm:grid-cols-3">
         {items.map((i) => (
           <div key={i.label} className="rounded-lg bg-slate-100 p-3">

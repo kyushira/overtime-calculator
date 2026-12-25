@@ -1,0 +1,233 @@
+/*
+ * Pay-screen Liquid Glass overrides. Source: /opt/data/cache/scratch/liquid-glass-spec.md (§1, §4, §5, §8).
+ * Shared tokens and .glass / .glass-inset / .glass-tint-* live in glass.css; this file only adds
+ * what is Pay-specific. Everything is scoped to .pay-screen (set on the Pay root in App.tsx) except
+ * the hold menu and scrim, which are portaled to <body> and carry their own class names.
+ */
+
+:root {
+  --lg-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --glass-day-ink: #eef0f5;
+  --glass-day-off: rgba(255, 255, 255, 0.06);
+}
+:root:not(.dark) {
+  --glass-day-ink: #1f2330;
+  --glass-day-off: rgba(255, 255, 255, 0.45);
+}
+
+/* ---- Entrance animations: `backwards` fill only ----------------------------------------
+   A finished, filling (`both`/`forwards`) opacity or transform animation on an ancestor makes
+   that ancestor a backdrop root, so a card's blur only sees the ancestor. */
+.pay-screen .anim-fade-up,
+.pay-screen .anim-tab {
+  animation-fill-mode: backwards;
+}
+
+/* ---- Cards -------------------------------------------------------------------------------
+   Card (ui.tsx) brings a 1px border and a 12px radius; glass replaces both. */
+/* Two-class selectors beat Card's bg-surface / border / rounded-xl utilities regardless of source order. */
+.pay-screen .glass {
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--glass-sheen), var(--glass-bg);
+  box-shadow: var(--glass-inner-light), var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+.pay-screen .glass.pay-tile {
+  border-radius: var(--r-tile);
+  padding: var(--pad-tile);
+}
+
+/* Summary tiles: min-height from the spec (88), no hover lift (a transform on a glass card
+   reads as a bug in a sticky bar). */
+.pay-screen .pay-tile {
+  min-height: 88px;
+}
+
+/* The sticky summary wrapper is only a positioning box: any fill or blur there would sit
+   between the blobs and the tiles (nested backdrop-filter, and a solid bar over the blobs). */
+.pay-screen [aria-label="Pay summary"] {
+  background: transparent;
+  border-bottom-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Nested fills become .glass-inset (no backdrop-filter). Keep their own padding. */
+.pay-screen .glass-inset {
+  padding: 12px;
+}
+
+/* Table rows on a glass card: no solid row fills; the strong total keeps a mint glass tint. */
+.pay-screen table tbody tr,
+.pay-screen table thead tr {
+  background-color: transparent;
+}
+.pay-screen table tbody tr.bg-tile-mint {
+  background-color: var(--glass-tint-mint);
+}
+
+/* ---- Calendar day cells (spec §4) -------------------------------------------------------- */
+.pay-screen .day-cell {
+  min-height: 44px;
+  border-radius: var(--r-inset);
+  color: var(--glass-day-ink);
+  background: var(--glass-day-off);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.pay-screen .day-cell[data-state="worked"] {
+  background: rgba(141, 132, 255, 0.3);
+  color: #efedff;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.18), inset -1px -1px 0 rgba(0, 0, 0, 0.18),
+    1px 3px 8px -4px rgba(0, 0, 0, 0.5);
+}
+.pay-screen .day-cell[data-state="worked"][data-kind="saturday"] {
+  background: rgba(255, 176, 77, 0.26);
+  color: #ffe4c0;
+}
+.pay-screen .day-cell[data-state="worked"][data-kind="sunday"] {
+  background: rgba(255, 111, 149, 0.28);
+  color: #ffd5e0;
+}
+.pay-screen .day-cell[data-state="ph"] {
+  background: rgba(106, 166, 255, 0.3);
+  color: #e0ecff;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.18), inset -1px -1px 0 rgba(0, 0, 0, 0.18),
+    1px 3px 8px -4px rgba(0, 0, 0, 0.5);
+}
+.pay-screen .day-cell[data-state="ot"] {
+  background: rgba(124, 111, 255, 0.55);
+  color: #ffffff;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.2), inset -1px -1px 0 rgba(0, 0, 0, 0.2), 1px 3px 8px -4px rgba(0, 0, 0, 0.5);
+}
+.pay-screen .day-cell[data-state="otLong"] {
+  background: rgba(91, 75, 214, 0.75);
+  color: #ffffff;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.2), inset -1px -1px 0 rgba(0, 0, 0, 0.2), 1px 3px 8px -4px rgba(0, 0, 0, 0.5);
+}
+/* Light: logged fills are the same hues at lower alpha, with dark ink. */
+:root:not(.dark) .pay-screen .day-cell[data-state="worked"] {
+  background: rgba(91, 75, 214, 0.16);
+  color: #3f31b0;
+}
+:root:not(.dark) .pay-screen .day-cell[data-state="worked"][data-kind="saturday"] {
+  background: rgba(255, 176, 77, 0.22);
+  color: #7a4a08;
+}
+:root:not(.dark) .pay-screen .day-cell[data-state="worked"][data-kind="sunday"] {
+  background: rgba(255, 80, 134, 0.16);
+  color: #9d1f4a;
+}
+:root:not(.dark) .pay-screen .day-cell[data-state="ph"] {
+  background: rgba(74, 141, 255, 0.18);
+  color: #1d4fb8;
+}
+/* Held source: lifts, white glass fill, bright rim. */
+.pay-screen .day-cell[aria-expanded="true"] {
+  transform: scale(1.08);
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 6px 16px -6px rgba(0, 0, 0, 0.6);
+}
+
+/* ---- Hold menu (portaled to <body>) -------------------------------------------------------- */
+.pay-hold-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: rgba(4, 5, 12, 0.4);
+}
+:root:not(.dark) .pay-hold-scrim {
+  background: rgba(16, 24, 40, 0.18);
+}
+
+.pay-hold-menu {
+  position: fixed;
+  z-index: 30;
+  width: min(268px, calc(100vw - 16px));
+  padding: var(--pad-menu);
+  border: 0;
+  border-radius: var(--r-menu);
+  color: #f5f6fa;
+  background: var(--glass-sheen), var(--glass-bg-menu);
+  -webkit-backdrop-filter: var(--glass-filter-menu);
+  backdrop-filter: var(--glass-filter-menu);
+  /* Inner edge-density band: the blur kernel is clamped at the element edge; this soft tint covers it. */
+  box-shadow: inset 0 0 24px 8px rgba(16, 18, 34, 0.55), var(--glass-inner-light), var(--glass-shadow-menu);
+}
+:root:not(.dark) .pay-hold-menu {
+  color: #111827;
+  box-shadow: inset 0 0 24px 8px rgba(255, 255, 255, 0.55), var(--glass-shadow-menu);
+}
+.pay-hold-menu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--glass-rim-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.pay-hold-menu.anim-menu-in {
+  animation: menu-in 320ms var(--lg-spring) backwards;
+}
+
+/* Rows: label and value share one baseline; value column right-aligned and tabular. */
+.pay-hold-menu [role="menuitemradio"],
+.pay-hold-menu [role="menuitem"] {
+  min-height: 44px;
+  border-radius: var(--r-menu-item);
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+.pay-hold-menu [role="menuitemradio"]:hover:not(:disabled),
+.pay-hold-menu [role="menuitem"]:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+.pay-hold-menu [role="menuitemradio"][aria-checked="true"] {
+  background: var(--glass-sheen), rgba(255, 255, 255, 0.12);
+  font-weight: 600;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.28), inset -1px -1px 0 rgba(0, 0, 0, 0.18), 2px 6px 14px -6px rgba(0, 0, 0, 0.5);
+}
+:root:not(.dark) .pay-hold-menu [role="menuitemradio"][aria-checked="true"] {
+  background: var(--glass-sheen), rgba(91, 75, 214, 0.12);
+}
+.pay-hold-menu [role="menuitemradio"]:active:not(:disabled) {
+  background: var(--glass-inset-press);
+}
+.pay-hold-menu .pay-hold-value {
+  flex: none;
+  min-width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: #dadee8;
+}
+:root:not(.dark) .pay-hold-menu .pay-hold-value {
+  color: #374151;
+}
+
+/* ---- Reduced transparency: no blur, opaque surface -------------------------------------- */
+@media (prefers-reduced-transparency: reduce) {
+  .pay-hold-menu {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--color-surface);
+  }
+}
+
+/* ---- Reduced motion: no entrance or hold animation ------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .pay-screen .anim-fade-up,
+  .pay-screen .anim-tab,
+  .pay-screen .day-cell,
+  .pay-hold-menu,
+  .pay-hold-menu.anim-menu-in {
+    animation: none;
+    transition: none;
+  }
+}

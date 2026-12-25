@@ -23,6 +23,8 @@ import { useLocalStorage } from './hooks/useLocalStorage';
 import { usePayrollForm } from './hooks/usePayrollForm';
 import { type Tab, useTab } from './hooks/useTab';
 import { useTheme } from './hooks/useTheme';
+import { PayBackdrop } from './components/glass/PayBackdrop';
+import './styles/glass-pay.css';
 import type { FormState } from './types/form';
 import type { OtQuantities, PayrollConfig } from './types/payroll';
 import { DEFAULT_CONFIG } from './utils/defaults';
@@ -116,7 +118,9 @@ export default function App({ module }: { module: Mode }) {
   };
 
   return (
-    <div className="app-bg min-h-screen bg-page text-slate-900">
+    <div className={`app-bg min-h-screen bg-page text-slate-900 ${module === 'pay' ? 'pay-screen' : ''}`}>
+      {/* Liquid Glass colour behind the Pay cards (Pay route only). */}
+      {module === 'pay' && <PayBackdrop />}
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-surface px-3 py-4 lg:flex">
         <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 px-2.5 py-2">

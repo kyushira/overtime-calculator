@@ -26,7 +26,7 @@ function TargetProgress({ target, outcome }: { target: number; outcome: TargetRe
   const share = Math.round((reached / Math.max(target, 1)) * 100);
 
   return (
-    <div className="rounded-xl bg-slate-100/70 p-4">
+    <div className="glass-inset p-4">
       <div className="mb-2 flex items-end justify-between gap-2">
         <div>
           <SectionLabel>Progress to target</SectionLabel>
@@ -88,7 +88,7 @@ export function TargetMode({ targetNet, onTargetChange, cycle, config, onApply }
   );
 
   return (
-    <Card title="Target mode" subtitle="Minimum OT to reach a net pay goal — Sundays first, then Saturdays, then weekday OT">
+    <Card title="Target mode" subtitle="Minimum OT to reach a net pay goal — Sundays first, then Saturdays, then weekday OT" className="glass">
       <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
         <Field
           label="Target net pay"
@@ -101,7 +101,7 @@ export function TargetMode({ targetNet, onTargetChange, cycle, config, onApply }
         <div className="min-w-0">
           {!cycle && <ErrorText>Fix the month/year to use target mode.</ErrorText>}
           {cycle && !outcome && !parsed.error && (
-            <div className="rounded-xl bg-slate-100/70 p-6 text-center">
+            <div className="glass-inset p-6 text-center">
               <p className="text-sm font-medium text-slate-900">Enter a target net pay above</p>
               <p className="mt-1 text-xs text-slate-500">Or try an example:</p>
               <div className="mt-3 flex flex-wrap justify-center gap-2">

@@ -85,7 +85,7 @@ function ThisMonthCard({ form, calc, store, setStore, fmt }: {
 
   const { result } = calc;
   return (
-    <Card title="This month" subtitle={label ? `Payout ${label}` : 'No payout month set'} index={0} className="lg:col-start-1 lg:row-start-1">
+    <Card title="This month" subtitle={label ? `Payout ${label}` : 'No payout month set'} index={0} className="glass lg:col-start-1 lg:row-start-1">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <SectionLabel>Net pay</SectionLabel>

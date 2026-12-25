@@ -79,7 +79,7 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
     update({ customDeductions: [...form.customDeductions, { id: crypto.randomUUID(), label: '', amount: '' }] });
 
   return (
-    <Card title="Inputs" subtitle="Results update as you type" index={0}>
+    <Card title="Inputs" subtitle="Results update as you type" index={0} className="glass">
       <div className="space-y-4">
         <div className="grid grid-cols-[1fr_7rem] gap-3">
           <Field label="Payout month" error={errors.monthYear}>
@@ -130,7 +130,7 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
           <div>
             <div className="mb-1.5 text-[13px] font-medium text-slate-700">Normal shifts worked</div>
             <div
-              className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm"
+              className="glass-inset flex items-center justify-between rounded-lg px-3 py-2 text-sm"
               aria-label={`Normal shifts worked: ${normalShifts}, counted from the calendar`}
             >
               <span className="font-semibold tabular-nums text-slate-900">{normalShifts} shifts</span>

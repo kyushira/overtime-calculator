@@ -77,7 +77,7 @@ function GrossSplit({ result }: { result: PayResult }) {
   const height = DOT_ROWS * PITCH;
 
   return (
-    <Card title="Where your gross comes from" subtitle={`Formula estimate · ${money(result.gross)}`} index={0}>
+    <Card title="Where your gross comes from" subtitle={`Formula estimate · ${money(result.gross)}`} index={0} className="glass">
       <div className="grid gap-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
         <svg
           viewBox={`0 0 ${width} ${height + 16}`}
@@ -189,7 +189,7 @@ export function Breakdown({ result, rules }: { result: PayResult; rules: PayRule
     <div className="space-y-4">
       <GrossSplit result={result} />
 
-      <Card index={1} title="Full breakdown" subtitle="Hours × hourly rate × multiplier" flush>
+      <Card index={1} title="Full breakdown" subtitle="Hours × hourly rate × multiplier" flush className="glass">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>

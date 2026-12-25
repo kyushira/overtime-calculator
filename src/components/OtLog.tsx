@@ -20,6 +20,7 @@ import {
 } from '../utils/dayLog';
 import { money, num } from '../utils/format';
 import { normalExtraHours, saturdayExtraHours, sundayExtraHours } from '../utils/payroll';
+import { menuPlacement } from './glass/menuPlacement';
 
 interface Props {
   cycle: PayCycle;
@@ -39,10 +40,6 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const LONG_PRESS_MS = 450;
 /** Moving the finger further than this (px) cancels the hold (it's a scroll). */
 const MOVE_TOLERANCE = 10;
-/** Gap between the day cell and a menu shown ABOVE it, so the thumb doesn't cover the menu. */
-const MENU_GAP_ABOVE = 30;
-const MENU_GAP_BELOW = 14;
-const VIEW_MARGIN = 8;
 
 /** Colour per calendar state. Shared by the day buttons and the legend. */
 function dayStyle(kind: DayKind, status: DayStatus | undefined) {
@@ -100,7 +97,7 @@ const shortDate = (d: Date) => d.toLocaleDateString('en-SG', { weekday: 'short',
 
 interface Menu {
   iso: string;
-  rect: { top: number; bottom: number; left: number; width: number };
+  rect: { top: number; bottom: number; left: number; width: number; height: number };
 }
 
 /**
@@ -152,7 +149,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
         /* not supported */
       }
       const r = el.getBoundingClientRect();
-      setMenu({ iso, rect: { top: r.top, bottom: r.bottom, left: r.left, width: r.width } });
+      setMenu({ iso, rect: { top: r.top, bottom: r.bottom, left: r.left, width: r.width, height: r.height } });
     }, LONG_PRESS_MS);
     press.current = { iso, x: ev.clientX, y: ev.clientY, timer };
   };
@@ -298,7 +295,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
         <button type="button" onClick={() => onChange(clearCycle(entries, cycle))} className={`${chip} border-slate-200 bg-surface text-slate-600 hover:bg-slate-50`}><Eraser {...ic} />Clear cycle</button>
       </div>
 
-      <div className="rounded-xl bg-slate-100/70 p-3.5 text-sm">
+      <div className="glass-inset p-3.5 text-sm">
         <dl className="grid grid-cols-3 gap-x-4 gap-y-2 sm:grid-cols-5">
           <div><dt className="text-xs text-slate-500">Normal shifts</dt><dd className="text-lg font-bold tabular-nums text-good">{totals.normalShifts}</dd></div>
           <div><dt className="text-xs text-slate-500">Weekday OT</dt><dd className="text-lg font-bold tabular-nums text-accent">{num(totals.weekdayOtHours)} <span className="text-xs font-medium">hrs</span></dd></div>
@@ -353,21 +350,15 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   const d = parseIsoDate(menu.iso)!;
   const kind = dayKind(d);
 
-  // Place above the cell (clear of the thumb); flip below if there's no room; clamp horizontally.
+  // Placement lives in glass/menuPlacement.ts: below the cell, above it in the bottom third,
+  // flipped if the other side doesn't fit, clamped to the viewport. Positions are viewport
+  // coordinates (position: fixed on <body>), and a scroll closes the menu below.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const { width: w, height: h } = el.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    const r = menu.rect;
-    const aboveTop = r.top - MENU_GAP_ABOVE - h;
-    const above = aboveTop >= VIEW_MARGIN;
-    let top = above ? aboveTop : r.bottom + MENU_GAP_BELOW;
-    top = Math.max(VIEW_MARGIN, Math.min(top, vh - VIEW_MARGIN - h));
-    const cx = r.left + r.width / 2;
-    const left = Math.max(VIEW_MARGIN, Math.min(cx - w / 2, vw - VIEW_MARGIN - w));
-    setPos({ left, top, above, originX: Math.max(0, Math.min(w, cx - left)) });
+    const { width, height } = el.getBoundingClientRect();
+    const vp = { width: document.documentElement.clientWidth, height: window.innerHeight };
+    setPos(menuPlacement(menu.rect, vp, { width, height }));
   }, [menu]);
 
   // Close on outside tap, Escape or scroll.
@@ -389,7 +380,8 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   }, [onClose]);
 
   const longOk = holdOptionAllowed(kind, 'otLong');
-  const opt = 'flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45';
+  // Rows are >= 44px. Label and value share a baseline; the value column is tabular and right-aligned.
+  const opt = 'pay-hold-row flex min-h-11 w-full items-center gap-3 rounded-[20px] px-3 text-left text-sm font-medium transition duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45';
 
   // Clock-out rows: weekdays (no end = shift ends 5:45 with no OT; each end is OT at 1.5x, no default)
   // or Sat/Sun (6:30 default at normal rate).
@@ -404,13 +396,17 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   const onShift = status === 'worked' || status === 'ot' || status === 'otLong';
   const noOtActive = onShift && clockOut === undefined;
 
+  // Portaled to <body> (never inside the card, so its backdrop-filter samples the page) with a .40
+  // scrim beneath it. The scrim is decorative; outside taps are handled by the document listener.
   return createPortal(
+    <>
+    <div aria-hidden className="pay-hold-scrim" />
     <div
       ref={ref}
       role="menu"
       aria-label={`Options for ${formatDate(d)}`}
       data-hold-menu
-      className={`fixed z-50 w-60 rounded-xl border border-slate-200 bg-surface p-1.5 shadow-[0_12px_32px_rgba(16,24,40,0.16)] ${pos ? 'anim-menu-in' : 'invisible'}`}
+      className={`pay-hold-menu ${pos ? 'anim-menu-in' : 'invisible'}`}
       style={{
         left: pos?.left ?? 0,
         top: pos?.top ?? 0,
@@ -419,8 +415,8 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="flex items-center justify-between px-2.5 pt-1 pb-1.5">
-        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">{shortDate(d)}</span>
-        <button type="button" onClick={onClose} aria-label="Close" className="grid size-11 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+        <span className="text-[11px] font-medium uppercase tracking-[0.06em] opacity-70">{shortDate(d)}</span>
+        <button type="button" onClick={onClose} aria-label="Close" className="grid size-11 place-items-center rounded-md opacity-70 hover:opacity-100">
           <X size={14} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
@@ -439,6 +435,7 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
             {longOk ? (status === 'otLong' ? 'Active · tap to clear' : 'Worked + long OT') : 'Weekdays only'}
           </span>
         </span>
+        <span className="pay-hold-value tabular-nums">+{otHours.long.toFixed(2)}h</span>
         {status === 'otLong' && <Check size={16} strokeWidth={2} aria-hidden />}
       </button>
       {onWeekday && (
@@ -480,6 +477,7 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
                 {active ? 'Active' : `${end === defaultEnd ? 'Default · ' : ''}+${fmtHours(extra)} hr ${onWeekday ? 'at 1.5x' : 'at normal rate'}`}
               </span>
             </span>
+            <span className="pay-hold-value tabular-nums">+{extra.toFixed(2)}h</span>
             {active && <Check size={16} strokeWidth={2} aria-hidden />}
           </button>
         );
@@ -510,7 +508,8 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
           <Eraser size={13} strokeWidth={1.75} aria-hidden /> Clear day
         </button>
       )}
-    </div>,
+    </div>
+    </>,
     document.body,
   );
 }
