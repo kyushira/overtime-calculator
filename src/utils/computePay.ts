@@ -2,7 +2,7 @@ import type { FormErrors, FormState } from '../types/form';
 import type { Deduction, OtQuantities, PayCycle, PayInput, PayResult, PayrollConfig } from '../types/payroll';
 import { getPayCycle } from './cycle';
 import { summariseEntries } from './dayLog';
-import { calculatePay, mergeDeductions, normalExtraHours } from './payroll';
+import { calculatePay, mergeDeductions } from './payroll';
 import { parseNonNegative, validateMonthYear } from './validation';
 
 export interface ComputedPay {
@@ -57,8 +57,8 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
       sundayShifts: take('sundayShifts', parseNonNegative(form.sundayShifts, 'Sunday shifts', { integer: true, max: 6 })),
     };
     publicHolidayShifts = take('publicHolidayShifts', parseNonNegative(form.publicHolidayShifts, 'Public holiday shifts', { integer: true, max: 11 }));
-    // Enter-totals: one clock-out setting applies to every normal shift.
-    normalExtensionHours = normalShifts * normalExtraHours(form.normalShiftEnd);
+    // Enter-totals has no per-shift clock-out, so no normal-shift OT is counted here.
+    normalExtensionHours = 0;
   }
 
   // Soft warnings: implausible counts.

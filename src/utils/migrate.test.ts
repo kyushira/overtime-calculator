@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FormState } from '../types/form';
 import { DEFAULT_CONFIG } from './defaults';
+import { initialForm as makeInitialForm } from './initialForm';
 import { migrateConfig, migrateForm } from './migrate';
 import { calculatePay } from './payroll';
 
@@ -70,13 +71,13 @@ describe('saved-settings migration', () => {
     expect(migrateForm({ inputMode: 'weird' }, initialForm).inputMode).toBe('totals');
   });
 
-  it('normal-shift clock-out: 7:00 / 7:30 kept; 6:30, missing or invalid becomes 6:45', () => {
-    expect(migrateForm({ normalShiftEnd: '0730' }, initialForm).normalShiftEnd).toBe('0730');
-    expect(migrateForm({ normalShiftEnd: '0700' }, initialForm).normalShiftEnd).toBe('0700');
-    expect(migrateForm({ normalShiftEnd: '0645' }, initialForm).normalShiftEnd).toBe('0645');
-    expect(migrateForm({ normalShiftEnd: '0630' }, initialForm).normalShiftEnd).toBe('0645');
-    expect(migrateForm({}, initialForm).normalShiftEnd).toBe('0645');
-    expect(migrateForm({ normalShiftEnd: '1200' }, initialForm).normalShiftEnd).toBe('0645');
+  it('drops the old whole-month normalShiftEnd field: never in the output, whatever its value', () => {
+    expect(makeInitialForm()).not.toHaveProperty('normalShiftEnd');
+    for (const v of ['0730', '0700', '0645', '0630', '1200', undefined]) {
+      const f = migrateForm({ normalShiftEnd: v, normalShifts: '12' }, initialForm);
+      expect('normalShiftEnd' in f).toBe(false);
+      expect(f.normalShifts).toBe('12');
+    }
   });
 });
 

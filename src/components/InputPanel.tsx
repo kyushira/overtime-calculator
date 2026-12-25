@@ -1,17 +1,10 @@
 import { Lock, Plus, TriangleAlert, X } from 'lucide-react';
 import type { FormErrors, FormState } from '../types/form';
 import { useId } from 'react';
-import type { NormalEnd, OtQuantities, PayCycle, PayrollConfig, PayResult } from '../types/payroll';
+import type { OtQuantities, PayCycle, PayrollConfig, PayResult } from '../types/payroll';
 import { money, MONTHS, num } from '../utils/format';
-import { normalExtraHours } from '../utils/payroll';
 import { OtLog } from './OtLog';
 import { Card, ErrorText, Field, inputClass, NumInput, SectionLabel, Segmented } from './ui';
-
-const NORMAL_CLOCK_OUTS: { value: NormalEnd; label: string }[] = [
-  { value: '0645', label: '6:45 AM' },
-  { value: '0700', label: '7:00 AM' },
-  { value: '0730', label: '7:30 AM' },
-];
 
 interface Props {
   form: FormState;
@@ -159,19 +152,6 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
           </Field>
         )}
 
-        <div>
-          <div className="mb-1.5 text-[13px] font-medium text-slate-700">Normal shift clock-out</div>
-          <Segmented
-            ariaLabel="Normal shift clock-out"
-            value={form.normalShiftEnd ?? '0645'}
-            options={NORMAL_CLOCK_OUTS}
-            onChange={(v) => update({ normalShiftEnd: v })}
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            Time past 5:45 AM on every normal shift, paid at {num(config.rules.weekdayOtMultiplier)}x ({num(normalExtraHours(form.normalShiftEnd))} hrs each).
-          </p>
-        </div>
-
         {form.inputMode === 'totals' || !cycle ? (
           <div className="grid grid-cols-2 gap-3">
             <div className="min-w-0">
@@ -211,6 +191,9 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
             >
               <NumInput value={form.publicHolidayShifts} onChange={(v) => update({ publicHolidayShifts: v })} error={errors.publicHolidayShifts} step="1" suffix="shifts" ariaLabel="Public holiday shifts" describedBy={livePh} />
             </Field>
+            <p className="col-span-2 mt-1 text-xs text-slate-600">
+              Weekend OT <span className="font-bold tabular-nums text-slate-900">{result.weekendOtHours.toFixed(2)} hrs</span>
+            </p>
           </div>
         ) : (
           <OtLog
@@ -221,6 +204,7 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
             totals={{ ...quantities, normalShifts, publicHolidayShifts }}
             shiftAllowancePerShift={perShift}
             totalOtHours={result.totalOtHours}
+            weekendOtHours={result.weekendOtHours}
           />
         )}
 

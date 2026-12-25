@@ -18,7 +18,7 @@ export const DEFAULT_OT_HOURS: OtHours = { short: 1, long: 1.25 };
 
 const SATURDAY_ENDS: readonly SaturdayEnd[] = ['0630', '0700', '0730'];
 const isSaturdayEnd = (v: unknown): v is SaturdayEnd => typeof v === 'string' && (SATURDAY_ENDS as readonly string[]).includes(v);
-const NORMAL_ENDS: readonly NormalEnd[] = ['0645', '0700', '0730'];
+const NORMAL_ENDS: readonly NormalEnd[] = ['0630', '0645', '0700', '0730', '0800'];
 const isNormalEnd = (v: unknown): v is NormalEnd => typeof v === 'string' && (NORMAL_ENDS as readonly string[]).includes(v);
 
 const sortByDate = (a: OtEntry, b: OtEntry) => a.date.localeCompare(b.date);
@@ -91,17 +91,17 @@ export function setSundayEnd(entries: OtEntry[], iso: string, end: SaturdayEnd):
 }
 
 /**
- * Mark a weekday as a normal shift with the given clock-out time. An existing
- * worked / OT / OT-long state is kept; off, absent or PH becomes worked. '0645'
- * is the default, so it is stored as no field. Non-weekdays are returned unchanged.
+ * Set a weekday's OT end time. `undefined` = no OT (shift ends 5:45) and removes
+ * the field. An existing worked / OT / OT-long state is kept; off, absent or PH
+ * becomes worked. Non-weekdays are returned unchanged.
  */
-export function setNormalEnd(entries: OtEntry[], iso: string, end: NormalEnd): OtEntry[] {
+export function setNormalEnd(entries: OtEntry[], iso: string, end: NormalEnd | undefined): OtEntry[] {
   const d = parseIsoDate(iso);
   if (!d || dayKind(d) !== 'weekday') return entries;
   const existing = entries.find((e) => e.date === iso);
   const id = existing?.id ?? newId(iso);
   const status: DayStatus = existing && (existing.status === 'ot' || existing.status === 'otLong') ? existing.status : 'worked';
-  const next: OtEntry = end === '0645' ? { id, date: iso, status } : { id, date: iso, status, normalEnd: end };
+  const next: OtEntry = end === undefined ? { id, date: iso, status } : { id, date: iso, status, normalEnd: end };
   return [...entries.filter((e) => e.date !== iso), next].sort(sortByDate);
 }
 

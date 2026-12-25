@@ -357,11 +357,13 @@ describe('Normal shift clock-out extension (1.5x)', () => {
   const tenShifts = (over: Partial<Parameters<typeof calculatePay>[0]> = {}) =>
     calculatePay({ ...none, normalShifts: 10, ...over }, cfg);
 
-  it('extra hours by clock-out: 6:45 = 1, 7:00 = 1.25, 7:30 = 1.75; undefined = 1', () => {
-    expect(normalExtraHours()).toBe(1);
+  it('extra hours by OT end: 6:30 = 0.75, 6:45 = 1, 7:00 = 1.25, 7:30 = 1.75, 8:00 = 2.25; undefined (no OT) = 0', () => {
+    expect(normalExtraHours()).toBe(0);
+    expect(normalExtraHours('0630')).toBe(0.75);
     expect(normalExtraHours('0645')).toBe(1);
     expect(normalExtraHours('0700')).toBe(1.25);
     expect(normalExtraHours('0730')).toBe(1.75);
+    expect(normalExtraHours('0800')).toBe(2.25);
   });
 
   it('10 normal shifts at 6:45: 10 h × hourly × 1.5 = 236.01, on its own line, base pay unchanged', () => {

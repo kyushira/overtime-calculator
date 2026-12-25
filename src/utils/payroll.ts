@@ -49,13 +49,18 @@ export function sundayExtraHours(end?: SaturdayEnd): number {
 
 /**
  * Hours past 5:45 AM on a normal weekday shift, paid at 1.5x (weekday OT rate).
- * 6:45 (default) → 1 h, 7:00 → 1.25 h, 7:30 → 1.75 h. Separate from the weekend
- * mapping, which still treats 6:30 as the default.
+ * No end time → 0 h (shift ends 5:45). 6:30 → 0.75, 6:45 → 1, 7:00 → 1.25,
+ * 7:30 → 1.75, 8:00 → 2.25. Separate from the weekend mapping.
  */
 export function normalExtraHours(end?: NormalEnd): number {
-  if (end === '0700') return 1.25;
-  if (end === '0730') return 1.75;
-  return 1;
+  switch (end) {
+    case '0630': return 0.75;
+    case '0645': return 1;
+    case '0700': return 1.25;
+    case '0730': return 1.75;
+    case '0800': return 2.25;
+    default: return 0;
+  }
 }
 
 /* ------------------------------------------------------------------ */

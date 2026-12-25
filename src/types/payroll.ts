@@ -149,8 +149,11 @@ export type DayStatus = 'worked' | 'ot' | 'otLong' | 'ph';
 /** Saturday / Sunday clock-out time. Extra time past 5:45 AM is paid at normal rate. */
 export type SaturdayEnd = '0630' | '0700' | '0730';
 
-/** Normal weekday clock-out time. Extra time past 5:45 AM is paid at 1.5x. */
-export type NormalEnd = '0645' | '0700' | '0730';
+/**
+ * End time of overtime on a normal weekday shift. Extra time past 5:45 AM is paid at 1.5x.
+ * No end time means the shift ends at 5:45 AM with no overtime (0 h).
+ */
+export type NormalEnd = '0630' | '0645' | '0700' | '0730' | '0800';
 
 /** A dated calendar entry; its type (weekday / Sat / Sun) is inferred from the date. */
 export interface OtEntry {
@@ -162,7 +165,7 @@ export interface OtEntry {
   saturdayEnd?: SaturdayEnd;
   /** Worked Sundays only. Omitted means 6:30 AM. */
   sundayEnd?: SaturdayEnd;
-  /** Worked weekdays only. Omitted means 6:45 AM. */
+  /** Worked weekdays only. Omitted means the shift ends 5:45 AM with no OT. */
   normalEnd?: NormalEnd;
 }
 
