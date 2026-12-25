@@ -173,6 +173,19 @@
   }
 }
 
+/* ---- Money-flow "Free" swatch (spec §8): the only .size-2.bar-striped on Home. The shared
+   .bar-striped is surface-coloured stripes, which go nearly black on dark glass. ---- */
+.home-screen .size-2.bar-striped {
+  background-color: rgba(255, 255, 255, 0.3);
+  background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.85) 0 2px, transparent 2px 5px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+:root:not(.dark) .home-screen .size-2.bar-striped {
+  background-color: rgba(16, 24, 40, 0.18);
+  background-image: repeating-linear-gradient(-45deg, rgba(16, 24, 40, 0.6) 0 2px, transparent 2px 5px);
+  box-shadow: 0 0 0 1px rgba(16, 24, 40, 0.45);
+}
+
 /* ---- L0 colour blobs: one extra lavender blob so the backdrop has 5 (spec section 2). ---- */
 .home-screen .home-blob-lav2 {
   width: 100vw;

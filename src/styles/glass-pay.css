@@ -154,7 +154,7 @@
 .pay-hold-menu {
   position: fixed;
   z-index: 30;
-  width: min(268px, calc(100vw - 16px));
+  width: min(300px, calc(100vw - 24px));
   padding: var(--pad-menu);
   border: 0;
   border-radius: var(--r-menu);
@@ -194,6 +194,13 @@
   background: transparent;
   box-shadow: none;
 }
+/* Main label never wraps ("OT until 7:00 AM"); the sub-line under it may. */
+.pay-hold-menu [role^="menuitem"] > span.flex-1 {
+  white-space: nowrap;
+}
+.pay-hold-menu [role^="menuitem"] > span.flex-1 > span {
+  white-space: normal;
+}
 .pay-hold-menu [role="menuitemradio"]:hover:not(:disabled),
 .pay-hold-menu [role="menuitem"]:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.08);
@@ -222,7 +229,30 @@
 }
 
 /* ---- Reduced transparency: no blur, opaque surface -------------------------------------- */
+/* Every Pay glass surface drops its blur and gets an opaque base. Tint layers sit on top of the
+   opaque surface, so the hue survives and the result is still opaque. These rules out-specify the
+   `.pay-screen .glass` / tint rules above (same media block, later in the file). */
 @media (prefers-reduced-transparency: reduce) {
+  .pay-screen .glass,
+  .pay-screen .pay-tile {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--glass-sheen), var(--color-surface);
+  }
+  /* The tint is wrapped in a one-colour gradient: a bare colour is only valid as the LAST layer
+     of a background shorthand, so a bare tint in the middle would drop the whole declaration. */
+  .pay-screen .glass.glass-tint-lav {
+    background: var(--glass-sheen), linear-gradient(var(--glass-tint-lav), var(--glass-tint-lav)), var(--color-surface);
+  }
+  .pay-screen .glass.glass-tint-blue {
+    background: var(--glass-sheen), linear-gradient(var(--glass-tint-blue), var(--glass-tint-blue)), var(--color-surface);
+  }
+  .pay-screen .glass.glass-tint-peach {
+    background: var(--glass-sheen), linear-gradient(var(--glass-tint-peach), var(--glass-tint-peach)), var(--color-surface);
+  }
+  .pay-screen .glass.glass-tint-mint {
+    background: var(--glass-sheen), linear-gradient(var(--glass-tint-mint), var(--glass-tint-mint)), var(--color-surface);
+  }
   .pay-hold-menu {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

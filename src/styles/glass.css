@@ -163,10 +163,22 @@
   box-shadow: var(--glass-inner-light), var(--glass-shadow), 0 10px 36px -12px rgba(61, 220, 132, 0.5);
 }
 
-/* Dark: Glisse's inactive tab labels default to #2ea5ff, under 4.5:1 over the tab bar's glass.
-   Only the inactive copy is lifted; the selected (white) label is untouched. */
-:root.dark .lg-tab-bar .lg-tab-copy:not([data-selected="true"]) .lg-tab-label {
-  color: #6cc0ff;
+/* Glisse tab bar colours (spec §3). Glisse paints inactive anchors with --lg-foreground and the
+   selected copy (the one clipped to the lens, inside .lg-tab-tint) with --lg-tab-selected. Glisse's
+   own inactive blue (#2ea5ff) is under 4.5:1 over the bar glass, so inactive labels and icons go
+   neutral and the lens label takes the spec's selected colour. Selection is `data-selected` (bare
+   attribute, no value), so match by presence, never `="true"`. */
+:root.dark .lg-tab-bar .lg-tab:not([data-selected]) {
+  color: #c9cbd6;
+}
+:root.dark .lg-tab-bar .lg-tab-tint {
+  --lg-tab-selected: #e4e1ff;
+}
+:root:not(.dark) .lg-tab-bar .lg-tab:not([data-selected]) {
+  color: #4b5263;
+}
+:root:not(.dark) .lg-tab-bar .lg-tab-tint {
+  --lg-tab-selected: #3f31b0;
 }
 
 /* Small secondary text on glass (vibrancy stand-in). */
