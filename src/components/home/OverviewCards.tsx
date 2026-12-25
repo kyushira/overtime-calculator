@@ -13,8 +13,8 @@ import { maskMoney } from '../months/shared';
 import type { BudgetData } from '../budget/useBudgetStore';
 import { MASK_SGD, maskMoneyInText } from './maskMoneyInText';
 
-/** Shared card shell for the Overview: the same surface as the Budgeting cards. */
-export const OVERVIEW_CARD = 'min-w-0 rounded-xl border border-card-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5';
+/** Shared Liquid Glass card shell for the Overview (.glass, r28, pad 16; see glass-home.css). */
+export const OVERVIEW_CARD = 'glass home-card anim-fade-up min-w-0';
 
 const STATUS_TEXT: Record<StatusTone, string> = {
   good: 'text-good',
@@ -57,13 +57,13 @@ export function OverviewHero({ plan, hidden = false }: { plan: OverviewPlan; hid
   const statusText = hidden ? maskMoneyInText(status.text) : status.text;
 
   return (
-    <section aria-label="This month" className="rounded-xl bg-tile-lav p-4 shadow-[var(--shadow-glow-lav)] sm:p-5">
+    <section aria-label="This month" className="glass glass-tint-lav home-card home-hero anim-fade-up min-w-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[13px] text-slate-500">Net income this month</p>
-          <p className="mt-1 text-3xl font-semibold tracking-[-0.02em] tabular-nums text-ink">{hidden ? MASK_SGD : formatSGD(income)}</p>
+          <p className="home-hero-num tabular-nums text-ink">{hidden ? MASK_SGD : formatSGD(income)}</p>
         </div>
-        <span className="shrink-0 rounded-full bg-surface px-3 py-1 text-[13px] font-medium tabular-nums text-slate-700 shadow-[var(--shadow-card)]">
+        <span className="glass-inset home-pill shrink-0 px-3 py-1 text-[13px] font-medium tabular-nums text-slate-700">
           {freeText}
         </span>
       </div>
@@ -198,11 +198,23 @@ export function SavingsGoalCard({ goal, today, hidden = false }: { goal: GoalSta
 /** Placeholder with the Overview's card heights, so the page does not jump when the saved plan loads. */
 export function OverviewSkeleton() {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading overview" className="space-y-3">
-      <div className="h-[220px] rounded-xl bg-tile-lav motion-safe:animate-pulse" />
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="h-[200px] rounded-xl border border-card-border bg-surface motion-safe:animate-pulse" />
-        <div className="h-[200px] rounded-xl border border-card-border bg-surface motion-safe:animate-pulse" />
+    <div role="status" aria-busy="true" aria-label="Loading overview" className="flex flex-col gap-3.5">
+      <div className="glass glass-tint-lav home-card home-hero min-h-[220px] space-y-3">
+        <div className="home-skel-bar w-1/3 motion-safe:animate-pulse" />
+        <div className="home-skel-bar h-10 w-2/3 motion-safe:animate-pulse" />
+        <div className="home-skel-bar w-full motion-safe:animate-pulse" />
+      </div>
+      <div className="grid gap-3.5 md:grid-cols-2">
+        <div className="glass home-card min-h-[200px] space-y-3">
+          <div className="home-skel-bar w-1/2 motion-safe:animate-pulse" />
+          <div className="home-skel-bar w-full motion-safe:animate-pulse" />
+          <div className="home-skel-bar w-5/6 motion-safe:animate-pulse" />
+        </div>
+        <div className="glass home-card min-h-[200px] space-y-3">
+          <div className="home-skel-bar w-1/2 motion-safe:animate-pulse" />
+          <div className="home-skel-bar w-full motion-safe:animate-pulse" />
+          <div className="home-skel-bar w-5/6 motion-safe:animate-pulse" />
+        </div>
       </div>
     </div>
   );

@@ -2,6 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import '../styles/glass-home.css';
+import { HomeBackdrop } from '../components/glass/HomeBackdrop';
 import { ModuleTile } from '../components/home/ModuleTile';
 import { MoneyFlowCard, OverviewHero, overviewPlan, OverviewSkeleton, SavingsGoalCard, UpcomingCard } from '../components/home/OverviewCards';
 import { useBudgetStore, type BudgetData } from '../components/budget/useBudgetStore';
@@ -46,27 +48,28 @@ export function Home() {
   const dateLine = new Date().toLocaleDateString('en-SG', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <div className="app-bg min-h-screen bg-home-page text-home-title">
+    <div className="home-screen min-h-screen text-home-title">
+      <HomeBackdrop />
       <header className="mx-auto flex max-w-xl items-start justify-between gap-2 px-4 md:max-w-4xl">
         <div className="min-w-0 pt-6 pb-1">
           <p suppressHydrationWarning className="text-[13px] font-medium text-home-sub">
             {dateLine}
           </p>
-          <h1 className="truncate text-[28px] font-bold tracking-tight text-home-title">Finance</h1>
+          <h1 className="home-title truncate text-home-title">Finance</h1>
         </div>
-        <div className="flex shrink-0 items-center pt-6">
-          <PrivacyToggle hidden={hidePay} onToggle={() => setHidePay((h) => !h)} />
-          <ThemeToggle pref={theme.pref} onCycle={theme.cyclePref} />
+        <div className="flex shrink-0 items-center gap-2 pt-6">
+          <PrivacyToggle className="home-glass-btn" hidden={hidePay} onToggle={() => setHidePay((h) => !h)} />
+          <ThemeToggle className="home-glass-btn" pref={theme.pref} onCycle={theme.cyclePref} />
         </div>
       </header>
-      <main className="mx-auto max-w-xl space-y-3 px-4 pb-10 md:max-w-4xl">
+      <main className="mx-auto flex max-w-xl flex-col gap-3.5 px-4 pb-10 md:max-w-4xl">
         <SyncStatusRow />
         {data.ready ? <Overview data={data} hidden={hidePay} /> : <OverviewSkeleton />}
         <section aria-labelledby="quick-actions-title" className="pt-3">
           <h2 id="quick-actions-title" className="mb-3 text-[12px] font-semibold uppercase tracking-wider text-slate-500">
             Quick actions
           </h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="home-tiles grid grid-cols-2 md:grid-cols-4">
             {HOME_MODULES.map((m, i) => (
               <ModuleTile key={m.id} module={m} index={i} />
             ))}

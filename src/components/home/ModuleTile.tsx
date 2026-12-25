@@ -11,8 +11,8 @@ const ICONS: Record<ModuleIconName, LucideIcon> = {
   PieChart,
 };
 
-/** Tile shape. Light: 1px card edge. Dark: the glow token already carries an inner ring, so no border. */
-const TILE_BASE = 'flex h-full min-h-[148px] min-w-0 flex-col justify-between rounded-3xl border border-card-border p-4 dark:border-transparent';
+/** Tile shape: radius, padding and rim come from glass-home.css (.home-tile). No border. */
+const TILE_BASE = 'home-tile flex h-full min-h-[148px] min-w-0 flex-col justify-between';
 /** Live tiles lift and press. Hover lift shadow only in light, so it never replaces the dark glow. */
 const TILE_LIVE = 'transition-[transform,box-shadow] duration-150 ease-out-soft hover:-translate-y-0.5 [:root:not(.dark)_&]:hover:shadow-lift active:scale-[0.98]';
 
@@ -23,7 +23,7 @@ function TileContent({ module, live }: { module: HomeModule; live: boolean }) {
   return (
     <>
       <div className="flex items-start justify-between">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface shadow-card">
+        <span className="glass-inset grid size-11 shrink-0 place-items-center">
           <Icon size={22} strokeWidth={1.75} aria-hidden className={tint.icon} />
         </span>
         {live ? (
@@ -43,12 +43,14 @@ function TileContent({ module, live }: { module: HomeModule; live: boolean }) {
 /** One grid cell. The outer wrapper fades in on load; the inner tile handles interaction. */
 export function ModuleTile({ module, index }: { module: HomeModule; index: number }) {
   const tint = tileTint(module.id);
+  // Hue fill comes from the glass tint classes (translucent hue, own glow); tints.ts keeps the bg-tile names.
+  const fill = tint.fill.replace('bg-tile-', 'glass-tint-');
   const style = { '--i': index } as CSSProperties;
 
   if (module.status === 'soon' || !module.href) {
     return (
       <div style={style} className="anim-fade-up min-w-0">
-        <div className={`${TILE_BASE} ${tint.fill} opacity-[0.45]`}>
+        <div className={`${TILE_BASE} ${fill} opacity-[0.45]`}>
           <TileContent module={module} live={false} />
         </div>
       </div>
@@ -56,7 +58,7 @@ export function ModuleTile({ module, index }: { module: HomeModule; index: numbe
   }
   return (
     <div style={style} className="anim-fade-up min-w-0">
-      <Link href={module.href} className={`${TILE_BASE} ${tint.fill} ${tint.glow} ${TILE_LIVE}`}>
+      <Link href={module.href} className={`${TILE_BASE} ${fill} ${TILE_LIVE}`}>
         <TileContent module={module} live />
       </Link>
     </div>
