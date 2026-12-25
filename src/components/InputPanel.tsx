@@ -174,14 +174,19 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
 
         {form.inputMode === 'totals' || !cycle ? (
           <div className="grid grid-cols-2 gap-3">
-            <Field
-              label="Weekday OT"
-              error={errors.weekdayOtHours}
-              hint="Quarter hours OK, e.g. 6.25"
-              aside={<LiveAmount id={liveWeekday} amount={lineAmount('ot-weekday')} tone="text-accent" />}
-            >
-              <NumInput value={form.weekdayOtHours} onChange={(v) => update({ weekdayOtHours: v })} error={errors.weekdayOtHours} step="0.25" suffix="hrs" ariaLabel="Weekday OT hours" describedBy={liveWeekday} />
-            </Field>
+            <div className="min-w-0">
+              <Field
+                label="Weekday OT"
+                error={errors.weekdayOtHours}
+                hint="Quarter hours OK, e.g. 6.25"
+                aside={<LiveAmount id={liveWeekday} amount={lineAmount('ot-weekday')} tone="text-accent" />}
+              >
+                <NumInput value={form.weekdayOtHours} onChange={(v) => update({ weekdayOtHours: v })} error={errors.weekdayOtHours} step="0.25" suffix="hrs" ariaLabel="Weekday OT hours" describedBy={liveWeekday} />
+              </Field>
+              <p className="mt-1 text-xs text-slate-600">
+                Total OT this month <span className="font-bold tabular-nums text-slate-900">{result.totalOtHours.toFixed(2)} hrs</span>
+              </p>
+            </div>
             <Field
               label="Saturday shifts"
               error={errors.saturdayShifts}
@@ -215,6 +220,7 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
             otHours={{ short: config.rules.weekdayOtHoursPerDay, long: config.rules.weekdayOtHoursLong }}
             totals={{ ...quantities, normalShifts, publicHolidayShifts }}
             shiftAllowancePerShift={perShift}
+            totalOtHours={result.totalOtHours}
           />
         )}
 

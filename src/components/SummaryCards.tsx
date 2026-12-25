@@ -98,9 +98,6 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
           <p>
             Weekend OT <span className="font-bold tabular-nums text-slate-900">{result.weekendOtHours.toFixed(2)} hrs</span>
           </p>
-          <p>
-            Total OT <span className="font-bold tabular-nums text-slate-900">{result.totalOtHours.toFixed(2)} hrs</span>
-          </p>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">

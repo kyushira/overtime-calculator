@@ -29,6 +29,7 @@ interface Props {
   /** Counts only; the extensions are not shown on the calendar. */
   totals: Omit<DayTotals, 'saturdayExtensionHours' | 'sundayExtensionHours' | 'normalExtensionHours'>;
   shiftAllowancePerShift: number;
+  totalOtHours: number;
 }
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -107,7 +108,7 @@ interface Menu {
  * "Public holiday (2x)". All totals are derived from the calendar. Entries are
  * stored globally, so dates from other cycles count towards their own month.
  */
-export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowancePerShift }: Props) {
+export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowancePerShift, totalOtHours }: Props) {
   const byDate = new Map(entries.map((e) => [e.date, e]));
   const days = cycleDays(cycle);
   const leadingBlanks = (days[0].getDay() + 6) % 7; // Monday-first grid
@@ -303,6 +304,9 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
           <div><dt className="text-xs text-slate-500">Sundays</dt><dd className="text-lg font-bold tabular-nums text-sun">{totals.sundayShifts}</dd></div>
           <div><dt className="text-xs text-slate-500">Public holidays</dt><dd className="text-lg font-bold tabular-nums text-ph">{totals.publicHolidayShifts}</dd></div>
         </dl>
+        <p className="mt-2 text-sm text-slate-700">
+          Total OT this month <strong className="tabular-nums text-accent">{totalOtHours.toFixed(2)} hrs</strong>
+        </p>
         <p className="mt-2 text-xs text-slate-600">
           Shift allowance: {shifts} shifts × {money(shiftAllowancePerShift)} = <strong>{money(shifts * shiftAllowancePerShift)}</strong>
         </p>
