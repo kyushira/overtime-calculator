@@ -14,6 +14,7 @@ import {
   sundayExtraHours,
   targetBase,
   totalOtHours,
+  weekendOtHours,
 } from './payroll';
 
 const cfg = DEFAULT_CONFIG;
@@ -418,6 +419,10 @@ describe('Total OT this month (hours only)', () => {
     const input = { normalShifts: 10, weekdayOtHours: 2.5, saturdayShifts: 2, sundayShifts: 1, publicHolidayShifts: 1, deductions: [] };
     expect(totalOtHours(input, cfg.rules)).toBe(49.75);
     expect(calculatePay(input, cfg).totalOtHours).toBe(49.75);
+    // Weekend: (2+1+1) × 8.75 + 2×0.75 + 1×0.75 = 35 + 1.5 + 0.75 = 37.25
+    expect(weekendOtHours(input, cfg.rules)).toBe(37.25);
+    expect(round2(input.weekdayOtHours + 10 + weekendOtHours(input, cfg.rules))).toBe(totalOtHours(input, cfg.rules));
+    expect(calculatePay(input, cfg).weekendOtHours).toBe(weekendOtHours(input, cfg.rules));
   });
 
   it('uses the exact extension quantities when overridden: 2.5 + 12.5 + 35 + 2 + 1.75 = 53.75', () => {
@@ -426,6 +431,20 @@ describe('Total OT this month (hours only)', () => {
       normalExtensionHours: 12.5, saturdayExtensionHours: 2, sundayExtensionHours: 1.75, deductions: [],
     };
     expect(totalOtHours(input, cfg.rules)).toBe(53.75);
+    // Weekend: 35 + 2 + 1.75 = 38.75; total = 2.5 + 12.5 + 38.75 = 53.75
+    expect(weekendOtHours(input, cfg.rules)).toBe(38.75);
+    expect(round2(input.weekdayOtHours + 12.5 + weekendOtHours(input, cfg.rules))).toBe(totalOtHours(input, cfg.rules));
+    expect(calculatePay(input, cfg).weekendOtHours).toBe(weekendOtHours(input, cfg.rules));
+  });
+
+  it('weekendOtHours: all-zero month → 0 hrs, and calculatePay agrees', () => {
+    expect(weekendOtHours(allZero, cfg.rules)).toBe(0);
+    expect(calculatePay(allZero, cfg).weekendOtHours).toBe(0);
+  });
+
+  it('weekendOtHours excludes weekday OT and normal shifts: 22 normal shifts, 3 weekday OT h → 0 weekend h', () => {
+    expect(weekendOtHours({ ...none, weekdayOtHours: 3 }, cfg.rules)).toBe(0);
+    expect(calculatePay(none, cfg).weekendOtHours).toBe(0);
   });
 
   it('normal shifts add only their extension, never their base hours: 22 shifts → 22 h', () => {

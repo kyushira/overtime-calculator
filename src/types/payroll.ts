@@ -113,6 +113,8 @@ export interface PayResult {
   gross: number;
   /** Total OT this month in hours (not rate-weighted). See totalOtHours(). */
   totalOtHours: number;
+  /** Weekend OT this month in hours: Sat+Sun+PH full shifts plus Sat/Sun clock-out extensions. See weekendOtHours(). */
+  weekendOtHours: number;
   cpf: number;
   cpfRate: number;
   otherDeductions: LineItem[];

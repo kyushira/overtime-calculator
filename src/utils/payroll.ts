@@ -226,6 +226,7 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
     earnings,
     gross,
     totalOtHours: totalOtHours(input, rules),
+    weekendOtHours: weekendOtHours(input, rules),
     cpf,
     cpfRate,
     otherDeductions,
@@ -244,12 +245,20 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
  * Normal shifts' base hours are not OT, so only their extension counts.
  */
 export function totalOtHours(input: PayInput, rules: PayRules): number {
-  const ph = input.publicHolidayShifts ?? 0;
   const normalExt = round2(input.normalExtensionHours ?? input.normalShifts * 1);
+  return round2(input.weekdayOtHours + normalExt + weekendOtHours(input, rules));
+}
+
+/**
+ * Weekend OT this month in hours: Sat + Sun + PH full shifts × full shift hours,
+ * plus the Saturday and Sunday clock-out extension hours. Subset of totalOtHours().
+ */
+export function weekendOtHours(input: PayInput, rules: PayRules): number {
+  const ph = input.publicHolidayShifts ?? 0;
   const satExt = round2(input.saturdayExtensionHours ?? input.saturdayShifts * 0.75);
   const sunExt = round2(input.sundayExtensionHours ?? input.sundayShifts * 0.75);
   const fullShifts = input.saturdayShifts + input.sundayShifts + ph;
-  return round2(input.weekdayOtHours + normalExt + fullShifts * rules.fullShiftHours + satExt + sunExt);
+  return round2(fullShifts * rules.fullShiftHours + satExt + sunExt);
 }
 
 /* ------------------------------------------------------------------ */
