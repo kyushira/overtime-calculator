@@ -4,9 +4,17 @@ import {
   parseThemePref,
   readStoredThemePref,
   resolveTheme,
+  rootThemeAttrs,
   THEME_STORAGE_KEY,
   writeStoredThemePref,
 } from './theme';
+
+describe('rootThemeAttrs', () => {
+  it('data-theme follows the .dark class: both dark or both light', () => {
+    expect(rootThemeAttrs('dark')).toEqual({ dark: true, dataTheme: 'dark' });
+    expect(rootThemeAttrs('light')).toEqual({ dark: false, dataTheme: 'light' });
+  });
+});
 
 describe('parseThemePref', () => {
   it('accepts the three known values', () => {

@@ -27,7 +27,8 @@ export const viewport: Viewport = {
 };
 
 // Theme before first paint: reads the saved preference ('auto' | 'light' | 'dark')
-// and sets .dark on <html>. Same rules as src/utils/theme.ts; keep them in sync.
+// and sets .dark and data-theme (Glisse reads data-theme) on <html>. Same rules as
+// src/utils/theme.ts and src/hooks/useTheme.ts; keep them in sync.
 // Runs inline in <head>, so it may run before Next emits meta[name="theme-color"];
 // the `if (meta)` guard makes that safe.
 const THEME_SCRIPT = `
@@ -43,6 +44,7 @@ const THEME_SCRIPT = `
   var systemDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   var dark = pref === 'dark' || (pref === 'auto' && systemDark);
   root.classList.toggle('dark', dark);
+  root.setAttribute('data-theme', dark ? 'dark' : 'light');
   root.style.colorScheme = dark ? 'dark' : 'light';
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', dark ? '#0b0d14' : '#ffffff');

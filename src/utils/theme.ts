@@ -27,6 +27,14 @@ export function resolveTheme(pref: ThemePref, systemPrefersDark: boolean): Resol
   return pref;
 }
 
+/**
+ * What the resolved theme sets on <html>: the `.dark` class (app CSS) and `data-theme`
+ * (Glisse reads it, and ignores .dark). Both must always agree.
+ */
+export function rootThemeAttrs(resolved: ResolvedTheme): { dark: boolean; dataTheme: ResolvedTheme } {
+  return { dark: resolved === 'dark', dataTheme: resolved };
+}
+
 /** Cycle order for the header toggle: auto → light → dark → auto. */
 export function nextThemePref(pref: ThemePref): ThemePref {
   return pref === 'auto' ? 'light' : pref === 'light' ? 'dark' : 'auto';

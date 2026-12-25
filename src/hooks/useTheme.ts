@@ -4,6 +4,7 @@ import {
   parseThemePref,
   readStoredThemePref,
   resolveTheme,
+  rootThemeAttrs,
   THEME_BG,
   THEME_STORAGE_KEY,
   type ResolvedTheme,
@@ -17,10 +18,12 @@ function systemPrefersDark(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches;
 }
 
-/** Keep <html> class, colour-scheme and theme-color meta in step with the resolved theme. */
+/** Keep <html> class, data-theme (Glisse), colour-scheme and theme-color meta in step with the resolved theme. */
 function applyTheme(resolved: ResolvedTheme) {
   const root = document.documentElement;
-  root.classList.toggle('dark', resolved === 'dark');
+  const attrs = rootThemeAttrs(resolved);
+  root.classList.toggle('dark', attrs.dark);
+  root.setAttribute('data-theme', attrs.dataTheme);
   root.style.colorScheme = resolved;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_BG[resolved]);
 }
