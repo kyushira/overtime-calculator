@@ -2,7 +2,7 @@ import { CalendarCheck, Check, Clock, Eraser, Hand, Landmark, Moon, Sun, X } fro
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { pop } from '../hooks/useMotion';
-import type { DayKind, DayStatus, DayTotals, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
+import type { DayKind, DayStatus, DayTotals, NormalEnd, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
 import { dayKind, formatDate, isInOtCycle, parseIsoDate, toIsoDate } from '../utils/cycle';
 import {
   applyHoldOption,
@@ -11,6 +11,7 @@ import {
   holdOptionAllowed,
   markAllWorked,
   setDayStatus,
+  setNormalEnd,
   setSaturdayEnd,
   setSundayEnd,
   tapDay,
@@ -18,15 +19,15 @@ import {
   type OtHours,
 } from '../utils/dayLog';
 import { money, num } from '../utils/format';
-import { saturdayExtraHours, sundayExtraHours } from '../utils/payroll';
+import { normalExtraHours, saturdayExtraHours, sundayExtraHours } from '../utils/payroll';
 
 interface Props {
   cycle: PayCycle;
   entries: OtEntry[];
   onChange: (entries: OtEntry[]) => void;
   otHours: OtHours;
-  /** Counts only; the Saturday / Sunday extensions are not shown on the calendar. */
-  totals: Omit<DayTotals, 'saturdayExtensionHours' | 'sundayExtensionHours'>;
+  /** Counts only; the extensions are not shown on the calendar. */
+  totals: Omit<DayTotals, 'saturdayExtensionHours' | 'sundayExtensionHours' | 'normalExtensionHours'>;
   shiftAllowancePerShift: number;
 }
 
@@ -60,30 +61,32 @@ export function fmtHours(h: number) {
   return `${whole || (f ? '' : '0')}${f}`;
 }
 
-/** Weekend clock-out labels (Saturday and Sunday share them): full (toast / aria) and short (day cell). */
-const CLOCK_OUT_LABEL: Record<SaturdayEnd, string> = { '0630': '6:30 AM', '0700': '7:00 AM', '0730': '7:30 AM' };
-const CLOCK_OUT_SHORT: Record<SaturdayEnd, string> = { '0630': '6:30', '0700': '7:00', '0730': '7:30' };
+/** A clock-out time: weekend (6:30 default) or weekday (6:45 default). */
+type ClockOut = SaturdayEnd | NormalEnd;
+/** Clock-out labels: full (toast / aria) and short (day cell). */
+const CLOCK_OUT_LABEL: Record<ClockOut, string> = { '0630': '6:30 AM', '0645': '6:45 AM', '0700': '7:00 AM', '0730': '7:30 AM' };
+const CLOCK_OUT_SHORT: Record<ClockOut, string> = { '0630': '6:30', '0645': '6:45', '0700': '7:00', '0730': '7:30' };
 const CLOCK_OUTS: SaturdayEnd[] = ['0630', '0700', '0730'];
+const NORMAL_CLOCK_OUTS: NormalEnd[] = ['0645', '0700', '0730'];
 /** What a hold-menu pick can be. */
-type MenuChoice = HoldOption | SaturdayEnd | 'clear';
-const isClockOut = (o: MenuChoice): o is SaturdayEnd => o === '0630' || o === '0700' || o === '0730';
+type MenuChoice = HoldOption | ClockOut | 'clear';
 
-/** A worked day's clock-out, read from the field that matches its kind (Saturday or Sunday). */
-const clockOutOf = (e: OtEntry | undefined, kind: DayKind): SaturdayEnd | undefined =>
-  kind === 'sunday' ? e?.sundayEnd : kind === 'saturday' ? e?.saturdayEnd : undefined;
+/** A worked day's clock-out, read from the field that matches its kind. */
+const clockOutOf = (e: OtEntry | undefined, kind: DayKind): ClockOut | undefined =>
+  kind === 'sunday' ? e?.sundayEnd : kind === 'saturday' ? e?.saturdayEnd : kind === 'weekday' ? e?.normalEnd : undefined;
 
-function stateLabel(kind: DayKind, status: DayStatus | undefined, h: OtHours, end?: SaturdayEnd) {
+function stateLabel(kind: DayKind, status: DayStatus | undefined, h: OtHours, end?: ClockOut) {
   if (!status) return 'off';
   if (status === 'ph') return 'public holiday worked';
   if (kind === 'sunday') return `Sunday OT · ${CLOCK_OUT_LABEL[end ?? '0630']}`;
   if (kind === 'saturday') return `Saturday OT · ${CLOCK_OUT_LABEL[end ?? '0630']}`;
   if (status === 'ot') return `worked + ${num(h.short)} hr OT`;
   if (status === 'otLong') return `worked + ${num(h.long)} hr OT`;
-  return 'worked';
+  return end && end !== '0645' ? `worked · ${CLOCK_OUT_LABEL[end]}` : 'worked';
 }
 
 /** Short toast text for a state change. */
-function changeLabel(status: DayStatus | undefined, kind: DayKind, h: OtHours, end?: SaturdayEnd) {
+function changeLabel(status: DayStatus | undefined, kind: DayKind, h: OtHours, end?: ClockOut) {
   if (!status) return 'Off';
   if (status === 'ph') return 'Public holiday';
   if (status === 'otLong') return `+${fmtHours(h.long)} hr OT`;
@@ -169,10 +172,13 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
   const choose = (iso: string, option: MenuChoice) => {
     const d = parseIsoDate(iso)!;
     const kind = dayKind(d);
+    // Clock-out picks arrive only from the menu rows of this day's kind, so the casts are safe.
     const next =
       option === 'clear' ? setDayStatus(entries, iso, undefined)
-      : isClockOut(option) ? (kind === 'sunday' ? setSundayEnd(entries, iso, option) : setSaturdayEnd(entries, iso, option))
-      : applyHoldOption(entries, iso, option);
+      : option === 'otLong' || option === 'ph' ? applyHoldOption(entries, iso, option)
+      : kind === 'weekday' ? setNormalEnd(entries, iso, option as NormalEnd)
+      : kind === 'sunday' ? setSundayEnd(entries, iso, option as SaturdayEnd)
+      : setSaturdayEnd(entries, iso, option as SaturdayEnd);
     setMenu(null);
     onChange(next);
     const hit = next.find((e) => e.date === iso);
@@ -224,14 +230,16 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
             const iso = toIsoDate(d);
             const kind = dayKind(d);
             const status = byDate.get(iso)?.status;
+            const end = clockOutOf(byDate.get(iso), kind);
             const showMonth = d.getDate() === 1 || d.getTime() === cycle.otStart.getTime();
             const sub =
               status === 'ph' ? 'PH'
               : kind === 'weekday' && status === 'ot' ? `+${fmtHours(otHours.short)}h`
               : kind === 'weekday' && status === 'otLong' ? `+${fmtHours(otHours.long)}`
-              : (kind === 'saturday' || kind === 'sunday') && status === 'worked' ? CLOCK_OUT_SHORT[clockOutOf(byDate.get(iso), kind) ?? '0630']
+              : (kind === 'saturday' || kind === 'sunday') && status === 'worked' ? CLOCK_OUT_SHORT[end ?? '0630']
+              : kind === 'weekday' && status === 'worked' && end && end !== '0645' ? CLOCK_OUT_SHORT[end]
               : showMonth ? d.toLocaleString('en', { month: 'short' }) : '\u00a0';
-            const label = `${formatDate(d)}: ${stateLabel(kind, status, otHours, clockOutOf(byDate.get(iso), kind))}`;
+            const label = `${formatDate(d)}: ${stateLabel(kind, status, otHours, end)}`;
             const isPressing = pressing === iso;
             const isOpen = menu?.iso === iso;
             return (
@@ -326,7 +334,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
 function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   menu: Menu;
   status: DayStatus | undefined;
-  clockOut: SaturdayEnd | undefined;
+  clockOut: ClockOut | undefined;
   otHours: OtHours;
   onChoose: (o: MenuChoice) => void;
   onClose: () => void;
@@ -374,6 +382,17 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   const longOk = holdOptionAllowed(kind, 'otLong');
   const opt = 'flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45';
 
+  // Clock-out rows: weekdays (normal shift, 1.5x extension, 6:45 default) or Sat/Sun (normal rate, 6:30 default).
+  const onWeekday = kind === 'weekday';
+  const defaultEnd: ClockOut = onWeekday ? '0645' : '0630';
+  const clockRows: { end: ClockOut; extra: number }[] =
+    kind === 'weekday' ? NORMAL_CLOCK_OUTS.map((end) => ({ end, extra: normalExtraHours(end) }))
+    : kind === 'sunday' ? CLOCK_OUTS.map((end) => ({ end, extra: sundayExtraHours(end) }))
+    : kind === 'saturday' ? CLOCK_OUTS.map((end) => ({ end, extra: saturdayExtraHours(end) }))
+    : [];
+  // A weekday shift is worked, or worked with OT; PH and off days carry no clock-out.
+  const onShift = status === 'worked' || status === 'ot' || status === 'otLong';
+
   return createPortal(
     <div
       ref={ref}
@@ -411,9 +430,11 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
         </span>
         {status === 'otLong' && <Check size={16} strokeWidth={2} aria-hidden />}
       </button>
-      {(kind === 'saturday' || kind === 'sunday') && CLOCK_OUTS.map((end) => {
-        const active = status === 'worked' && (clockOut ?? '0630') === end;
-        const extra = fmtHours(kind === 'sunday' ? sundayExtraHours(end) : saturdayExtraHours(end));
+      {clockRows.map(({ end, extra }) => {
+        const active = onShift && (clockOut ?? defaultEnd) === end;
+        const tone = onWeekday
+          ? { on: 'bg-accent-dark text-white', off: 'text-slate-900 hover:bg-accent-bg', icon: 'bg-accent-bg text-accent' }
+          : { on: 'bg-sat text-white', off: 'text-slate-900 hover:bg-sat-bg', icon: 'bg-sat-bg text-sat' };
         return (
           <button
             key={end}
@@ -421,13 +442,13 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
             role="menuitemradio"
             aria-checked={active}
             onClick={() => onChoose(end)}
-            className={`${opt} min-h-11 mt-1 ${active ? 'bg-sat text-white' : 'text-slate-900 hover:bg-sat-bg'}`}
+            className={`${opt} min-h-11 mt-1 ${active ? tone.on : tone.off}`}
           >
-            <span className={`flex size-7 items-center justify-center rounded-md ${active ? 'bg-white/15' : 'bg-sat-bg text-sat'}`}><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
+            <span className={`flex size-7 items-center justify-center rounded-md ${active ? 'bg-white/15' : tone.icon}`}><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
             <span className="flex-1">
               Clock out {CLOCK_OUT_LABEL[end]}
               <span className={`block text-[11px] font-normal ${active ? 'text-white/75' : 'text-slate-500'}`}>
-                {active ? 'Active' : `${end === '0630' ? 'Default · ' : ''}+${extra} hr at normal rate`}
+                {active ? 'Active' : `${end === defaultEnd ? 'Default · ' : ''}+${fmtHours(extra)} hr ${onWeekday ? 'at 1.5x' : 'at normal rate'}`}
               </span>
             </span>
             {active && <Check size={16} strokeWidth={2} aria-hidden />}

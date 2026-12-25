@@ -8,6 +8,7 @@ import type {
   PayResult,
   PayRules,
   PayrollConfig,
+  NormalEnd,
   SaturdayEnd,
   TargetLimits,
   TargetResult,
@@ -46,9 +47,15 @@ export function sundayExtraHours(end?: SaturdayEnd): number {
   return clockOutExtraHours(end);
 }
 
-/** Hours past 5:45 AM on a normal weekday shift, paid at 1.5x (weekday OT rate). */
-export function normalExtraHours(end?: SaturdayEnd): number {
-  return clockOutExtraHours(end);
+/**
+ * Hours past 5:45 AM on a normal weekday shift, paid at 1.5x (weekday OT rate).
+ * 6:45 (default) → 1 h, 7:00 → 1.25 h, 7:30 → 1.75 h. Separate from the weekend
+ * mapping, which still treats 6:30 as the default.
+ */
+export function normalExtraHours(end?: NormalEnd): number {
+  if (end === '0700') return 1.25;
+  if (end === '0730') return 1.75;
+  return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -136,7 +143,7 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
     });
   }
   // Time past 5:45 AM on normal weekday shifts: paid at the weekday OT rate (1.5x).
-  const normalExt = round2(input.normalExtensionHours ?? input.normalShifts * 0.75);
+  const normalExt = round2(input.normalExtensionHours ?? input.normalShifts * 1);
   if (normalExt > 0) {
     earnings.push({
       key: 'normal-extension',
@@ -238,7 +245,7 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
  */
 export function totalOtHours(input: PayInput, rules: PayRules): number {
   const ph = input.publicHolidayShifts ?? 0;
-  const normalExt = round2(input.normalExtensionHours ?? input.normalShifts * 0.75);
+  const normalExt = round2(input.normalExtensionHours ?? input.normalShifts * 1);
   const satExt = round2(input.saturdayExtensionHours ?? input.saturdayShifts * 0.75);
   const sunExt = round2(input.sundayExtensionHours ?? input.sundayShifts * 0.75);
   const fullShifts = input.saturdayShifts + input.sundayShifts + ph;

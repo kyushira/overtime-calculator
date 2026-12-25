@@ -1,6 +1,6 @@
-import type { DayKind, DayStatus, DayTotals, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
+import type { DayKind, DayStatus, DayTotals, NormalEnd, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
 import { dayKind, isInOtCycle, parseIsoDate, toIsoDate } from './cycle';
-import { round2, saturdayExtraHours, sundayExtraHours } from './payroll';
+import { normalExtraHours, round2, saturdayExtraHours, sundayExtraHours } from './payroll';
 
 /*
  * Pure helpers for the "Pick dates" calendar. The calendar is the OT cycle
@@ -18,6 +18,8 @@ export const DEFAULT_OT_HOURS: OtHours = { short: 1, long: 1.25 };
 
 const SATURDAY_ENDS: readonly SaturdayEnd[] = ['0630', '0700', '0730'];
 const isSaturdayEnd = (v: unknown): v is SaturdayEnd => typeof v === 'string' && (SATURDAY_ENDS as readonly string[]).includes(v);
+const NORMAL_ENDS: readonly NormalEnd[] = ['0645', '0700', '0730'];
+const isNormalEnd = (v: unknown): v is NormalEnd => typeof v === 'string' && (NORMAL_ENDS as readonly string[]).includes(v);
 
 const sortByDate = (a: OtEntry, b: OtEntry) => a.date.localeCompare(b.date);
 
@@ -54,7 +56,12 @@ export function holdOptionAllowed(kind: DayKind, option: HoldOption): boolean {
  */
 export function setDayStatus(entries: OtEntry[], iso: string, next: DayStatus | undefined): OtEntry[] {
   if (!next) return entries.filter((e) => e.date !== iso);
-  const withStatus = (e: OtEntry): OtEntry => (next === 'worked' ? { ...e, status: next } : { id: e.id, date: e.date, status: next });
+  // A weekday's clock-out belongs to the shift, so adding or removing OT keeps it. PH drops it.
+  const keepsShift = next === 'ot' || next === 'otLong';
+  const withStatus = (e: OtEntry): OtEntry =>
+    next === 'worked'
+      ? { ...e, status: next }
+      : { id: e.id, date: e.date, status: next, ...(keepsShift && e.normalEnd ? { normalEnd: e.normalEnd } : {}) };
   if (entries.some((e) => e.date === iso)) return entries.map((e) => (e.date === iso ? withStatus(e) : e));
   return [...entries, { id: newId(iso), date: iso, status: next }].sort(sortByDate);
 }
@@ -80,6 +87,21 @@ export function setSundayEnd(entries: OtEntry[], iso: string, end: SaturdayEnd):
   if (!d || dayKind(d) !== 'sunday') return entries;
   const id = entries.find((e) => e.date === iso)?.id ?? newId(iso);
   const next: OtEntry = end === '0630' ? { id, date: iso, status: 'worked' } : { id, date: iso, status: 'worked', sundayEnd: end };
+  return [...entries.filter((e) => e.date !== iso), next].sort(sortByDate);
+}
+
+/**
+ * Mark a weekday as a normal shift with the given clock-out time. An existing
+ * worked / OT / OT-long state is kept; off, absent or PH becomes worked. '0645'
+ * is the default, so it is stored as no field. Non-weekdays are returned unchanged.
+ */
+export function setNormalEnd(entries: OtEntry[], iso: string, end: NormalEnd): OtEntry[] {
+  const d = parseIsoDate(iso);
+  if (!d || dayKind(d) !== 'weekday') return entries;
+  const existing = entries.find((e) => e.date === iso);
+  const id = existing?.id ?? newId(iso);
+  const status: DayStatus = existing && (existing.status === 'ot' || existing.status === 'otLong') ? existing.status : 'worked';
+  const next: OtEntry = end === '0645' ? { id, date: iso, status } : { id, date: iso, status, normalEnd: end };
   return [...entries.filter((e) => e.date !== iso), next].sort(sortByDate);
 }
 
@@ -145,6 +167,7 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
     saturdayShifts: 0,
     sundayShifts: 0,
     publicHolidayShifts: 0,
+    normalExtensionHours: 0,
     saturdayExtensionHours: 0,
     sundayExtensionHours: 0,
   };
@@ -164,11 +187,13 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
       q.saturdayExtensionHours += saturdayExtraHours(e.saturdayEnd);
     } else {
       q.normalShifts++;
+      q.normalExtensionHours += normalExtraHours(e.normalEnd);
       if (e.status === 'ot') q.weekdayOtHours += otHours.short;
       else if (e.status === 'otLong') q.weekdayOtHours += otHours.long;
     }
   }
   q.weekdayOtHours = Math.round(q.weekdayOtHours * 100) / 100;
+  q.normalExtensionHours = round2(q.normalExtensionHours);
   q.saturdayExtensionHours = round2(q.saturdayExtensionHours);
   q.sundayExtensionHours = round2(q.sundayExtensionHours);
   return q;
@@ -207,6 +232,7 @@ export function migrateEntries(raw: unknown, otHours: OtHours = DEFAULT_OT_HOURS
     const id = typeof e.id === 'string' && e.id ? e.id : newId(date);
     const kind = dayKind(d);
     const entry: OtEntry = { id, date, status };
+    if (kind === 'weekday' && status !== 'ph' && isNormalEnd(e.normalEnd)) entry.normalEnd = e.normalEnd;
     if (status === 'worked' && kind === 'saturday' && isSaturdayEnd(e.saturdayEnd)) entry.saturdayEnd = e.saturdayEnd;
     if (status === 'worked' && kind === 'sunday' && isSaturdayEnd(e.sundayEnd)) entry.sundayEnd = e.sundayEnd;
     out.push(entry);

@@ -12,7 +12,7 @@ function defaultPayoutMonth(payDay: number) {
 export const initialForm = (): FormState => ({
   ...defaultPayoutMonth(DEFAULT_CONFIG.payDay),
   normalShifts: String(DEFAULT_NORMAL_SHIFTS),
-  normalShiftEnd: '0630',
+  normalShiftEnd: '0645',
   inputMode: 'totals',
   weekdayOtHours: '',
   saturdayShifts: '',

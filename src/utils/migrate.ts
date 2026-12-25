@@ -71,9 +71,9 @@ export function migrateForm(raw: unknown, initial: FormState, otHours = { short:
     if (k === 'entries' || k === 'customDeductions' || k === 'inputMode' || k === 'normalShiftEnd') continue;
     if (typeof raw[k] === 'string') (form as unknown as Obj)[k] = raw[k];
   }
-  // Normal-shift clock-out: a known value is kept, anything else (or missing) is 6:30 AM.
+  // Normal-shift clock-out: 7:00 / 7:30 are kept; anything else (incl. the old 6:30 default, or missing) becomes 6:45 AM.
   const end = raw.normalShiftEnd;
-  form.normalShiftEnd = end === '0630' || end === '0700' || end === '0730' ? end : '0630';
+  form.normalShiftEnd = end === '0700' || end === '0730' ? end : '0645';
   form.inputMode = raw.inputMode === 'log' || raw.inputMode === 'totals' ? raw.inputMode : initial.inputMode;
   form.entries = Array.isArray(raw.entries) ? migrateEntries(raw.entries, otHours) : initial.entries;
   form.customDeductions = Array.isArray(raw.customDeductions) ? sanitizeCustomDeductions(raw.customDeductions) : initial.customDeductions;

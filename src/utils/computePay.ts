@@ -39,6 +39,7 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
   let publicHolidayShifts: number;
   let saturdayExtensionHours: number | undefined;
   let sundayExtensionHours: number | undefined;
+  let normalExtensionHours: number;
   if (fromCalendar) {
     const t = summariseEntries(form.entries, cycle, { short: config.rules.weekdayOtHoursPerDay, long: config.rules.weekdayOtHoursLong });
     quantities = { weekdayOtHours: t.weekdayOtHours, saturdayShifts: t.saturdayShifts, sundayShifts: t.sundayShifts };
@@ -46,6 +47,8 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
     publicHolidayShifts = t.publicHolidayShifts;
     saturdayExtensionHours = t.saturdayExtensionHours;
     sundayExtensionHours = t.sundayExtensionHours;
+    // Pick dates: each weekday carries its own clock-out.
+    normalExtensionHours = t.normalExtensionHours;
   } else {
     normalShifts = take('normalShifts', parseNonNegative(form.normalShifts, 'Normal shifts worked', { integer: true }));
     quantities = {
@@ -54,6 +57,8 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
       sundayShifts: take('sundayShifts', parseNonNegative(form.sundayShifts, 'Sunday shifts', { integer: true, max: 6 })),
     };
     publicHolidayShifts = take('publicHolidayShifts', parseNonNegative(form.publicHolidayShifts, 'Public holiday shifts', { integer: true, max: 11 }));
+    // Enter-totals: one clock-out setting applies to every normal shift.
+    normalExtensionHours = normalShifts * normalExtraHours(form.normalShiftEnd);
   }
 
   // Soft warnings: implausible counts.
@@ -69,9 +74,6 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
     label: d.label.trim() || 'Custom deduction',
     amount: take(`deduction-${d.id}`, parseNonNegative(d.amount, 'Amount')),
   }));
-
-  // One clock-out setting for every normal shift, in both modes (counts come from the calendar or typed in).
-  const normalExtensionHours = normalShifts * normalExtraHours(form.normalShiftEnd);
 
   const input: PayInput = {
     ...quantities,

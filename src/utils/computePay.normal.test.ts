@@ -24,14 +24,14 @@ const base = (over: Partial<FormState> = {}): FormState => ({
 const normalExt = (r: ReturnType<typeof computePay>) => r.result.earnings.find((e) => e.key === 'normal-extension');
 
 describe('computePay: normal-shift clock-out', () => {
-  it('defaults to 6:30 when normalShiftEnd is missing: 10 shifts → 7.5 h, 177.01', () => {
+  it('defaults to 6:45 when normalShiftEnd is missing: 10 shifts → 10 h, 236.01', () => {
     const { normalShiftEnd: _omit, ...withoutEnd } = base();
     const r = computePay(withoutEnd as FormState, cfg);
-    expect(normalExt(r)).toMatchObject({ quantity: 7.5, unit: 'hrs', amount: 177.01 });
+    expect(normalExt(r)).toMatchObject({ quantity: 10, unit: 'hrs', amount: 236.01 });
   });
 
   it.each([
-    ['0630', 7.5, 177.01],
+    ['0645', 10, 236.01],
     ['0700', 12.5, 295.02],
     ['0730', 17.5, 413.02],
   ] as const)('totals mode, clock-out %s → %s h, %s', (end, hrs, amount) => {
@@ -40,9 +40,9 @@ describe('computePay: normal-shift clock-out', () => {
     expect(r.result.totalOtHours).toBe(hrs);
   });
 
-  it('pick-dates mode: every worked weekday is a normal shift with the same clock-out setting', () => {
+  it('pick-dates mode: each weekday carries its own clock-out, not the form setting', () => {
     const cycle = getPayCycle(2026, 11, cfg);
-    const entries = markAllWorked([], cycle, 'weekday');
+    const entries = markAllWorked([], cycle, 'weekday').map((e) => ({ ...e, normalEnd: '0700' as const }));
     const dates = computePay(base({ normalShiftEnd: '0700', inputMode: 'log', entries }), cfg);
     const n = dates.normalShifts;
     expect(n).toBeGreaterThan(0);
@@ -53,9 +53,9 @@ describe('computePay: normal-shift clock-out', () => {
     expect(dates.result.gross).toBe(totals.result.gross);
   });
 
-  it('gross delta between 6:30 and 7:30 equals the extension difference', () => {
-    const early = computePay(base({ normalShiftEnd: '0630' }), cfg);
+  it('gross delta between 6:45 and 7:30 equals the extension difference', () => {
+    const early = computePay(base({ normalShiftEnd: '0645' }), cfg);
     const late = computePay(base({ normalShiftEnd: '0730' }), cfg);
-    expect(round2(late.result.gross - early.result.gross)).toBe(round2(413.02 - 177.01));
+    expect(round2(late.result.gross - early.result.gross)).toBe(round2(413.02 - 236.01));
   });
 });

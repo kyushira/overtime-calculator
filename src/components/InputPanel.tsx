@@ -1,14 +1,14 @@
 import { Lock, Plus, TriangleAlert, X } from 'lucide-react';
 import type { FormErrors, FormState } from '../types/form';
 import { useId } from 'react';
-import type { OtQuantities, PayCycle, PayrollConfig, PayResult, SaturdayEnd } from '../types/payroll';
+import type { NormalEnd, OtQuantities, PayCycle, PayrollConfig, PayResult } from '../types/payroll';
 import { money, MONTHS, num } from '../utils/format';
 import { normalExtraHours } from '../utils/payroll';
 import { OtLog } from './OtLog';
 import { Card, ErrorText, Field, inputClass, NumInput, SectionLabel, Segmented } from './ui';
 
-const NORMAL_CLOCK_OUTS: { value: SaturdayEnd; label: string }[] = [
-  { value: '0630', label: '6:30 AM' },
+const NORMAL_CLOCK_OUTS: { value: NormalEnd; label: string }[] = [
+  { value: '0645', label: '6:45 AM' },
   { value: '0700', label: '7:00 AM' },
   { value: '0730', label: '7:30 AM' },
 ];
@@ -163,7 +163,7 @@ export function InputPanel({ form, update, errors, warnings, cycle, quantities, 
           <div className="mb-1.5 text-[13px] font-medium text-slate-700">Normal shift clock-out</div>
           <Segmented
             ariaLabel="Normal shift clock-out"
-            value={form.normalShiftEnd ?? '0630'}
+            value={form.normalShiftEnd ?? '0645'}
             options={NORMAL_CLOCK_OUTS}
             onChange={(v) => update({ normalShiftEnd: v })}
           />

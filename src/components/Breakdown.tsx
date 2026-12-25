@@ -216,7 +216,7 @@ export function Breakdown({ result, rules }: { result: PayResult; rules: PayRule
           <p>Weekday OT = OT hours × hourly × {num(rules.weekdayOtMultiplier)}.</p>
           <p>
             Normal shift extension = shifts × clock-out extension hrs × hourly × {num(rules.weekdayOtMultiplier)}. Extension = time past 5:45 AM:
-            0.75 hr for a 6:30 clock-out, 1.25 at 7:00, 1.75 at 7:30.
+            1 hr for a 6:45 clock-out, 1.25 at 7:00, 1.75 at 7:30.
           </p>
           <p>
             Saturday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.saturdayMultiplier)} + clock-out extension hrs × hourly (normal rate).

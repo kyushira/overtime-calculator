@@ -1,4 +1,4 @@
-import type { OtEntry, SaturdayEnd } from './payroll';
+import type { NormalEnd, OtEntry } from './payroll';
 
 export type InputMode = 'totals' | 'log';
 
@@ -15,8 +15,8 @@ export interface FormState {
   month: string;
   /** Normal shifts worked this month (whole number, string while editing). */
   normalShifts: string;
-  /** Clock-out time for every normal weekday shift. Omitted means 6:30 AM. */
-  normalShiftEnd?: SaturdayEnd;
+  /** Clock-out time for every normal weekday shift (totals mode). Omitted means 6:45 AM. */
+  normalShiftEnd?: NormalEnd;
   inputMode: InputMode;
   weekdayOtHours: string;
   saturdayShifts: string;

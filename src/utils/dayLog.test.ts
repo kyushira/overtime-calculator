@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OtEntry } from '../types/payroll';
 import { getPayCycle } from './cycle';
 import { DEFAULT_CONFIG } from './defaults';
-import { applyHoldOption, clearCycle, holdOptionAllowed, markAllWorked, migrateEntries, nextDayStatus, setDayStatus, setSaturdayEnd, setSundayEnd, summariseEntries, tapDay, togglePublicHoliday } from './dayLog';
+import { applyHoldOption, clearCycle, holdOptionAllowed, markAllWorked, migrateEntries, nextDayStatus, setDayStatus, setNormalEnd, setSaturdayEnd, setSundayEnd, summariseEntries, tapDay, togglePublicHoliday } from './dayLog';
 import { calculatePay } from './payroll';
 
 const cfg = DEFAULT_CONFIG;
@@ -12,7 +12,7 @@ const TUE = '2026-09-15';
 const WED = '2026-09-16';
 const SAT = '2026-09-19';
 const SUN = '2026-09-20';
-const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, saturdayExtensionHours: 0, sundayExtensionHours: 0 };
+const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, normalExtensionHours: 0, saturdayExtensionHours: 0, sundayExtensionHours: 0 };
 const status = (e: OtEntry[], iso: string) => e.find((x) => x.date === iso)?.status;
 
 describe('day tap cycle', () => {
@@ -37,9 +37,9 @@ describe('day tap cycle', () => {
   it('tapDay walks a weekday through every state with matching totals', () => {
     let e: OtEntry[] = [];
     e = tapDay(e, TUE);
-    expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1 });
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1, normalExtensionHours: 1 });
     e = tapDay(e, TUE);
-    expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1, weekdayOtHours: 1 });
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1, weekdayOtHours: 1, normalExtensionHours: 1 });
     e = tapDay(e, TUE);
     expect(e).toHaveLength(0);
   });
@@ -63,7 +63,7 @@ describe('hold menu options', () => {
       let e = start ? setDayStatus([], TUE, start) : [];
       e = applyHoldOption(e, TUE, 'otLong');
       expect(status(e, TUE)).toBe('otLong');
-      expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1, weekdayOtHours: 1.25 });
+      expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1, weekdayOtHours: 1.25, normalExtensionHours: 1 });
     }
     expect(applyHoldOption(applyHoldOption([], TUE, 'otLong'), TUE, 'otLong')).toHaveLength(0);
   });
@@ -117,7 +117,7 @@ describe('public holiday', () => {
     let e = togglePublicHoliday([], TUE); // weekday PH
     e = togglePublicHoliday(e, SUN); // PH on a Sunday
     e = tapDay(e, WED); // a normal shift
-    expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1, publicHolidayShifts: 2 });
+    expect(summariseEntries(e, cycle)).toEqual({ ...zero, normalShifts: 1, publicHolidayShifts: 2, normalExtensionHours: 1 });
   });
 
   it('All weekdays worked keeps existing PH days', () => {
@@ -138,17 +138,64 @@ describe('quick buttons', () => {
 });
 
 describe('dates → pay', () => {
-  it('22 weekdays (2 at +1.25h) + 1 PH day → gross 4168.77, net 3325.77', () => {
+  it('22 weekdays (2 at +1.25h) + 1 PH day → gross 4298.58, net 3429.58', () => {
     let e = markAllWorked([], cycle, 'weekday');
     e = applyHoldOption(e, TUE, 'otLong'); // hold menu → +1¼ hr OT
     e = applyHoldOption(e, WED, 'otLong');
     e = togglePublicHoliday(e, SUN);
     const t = summariseEntries(e, cycle);
-    expect(t).toEqual({ ...zero, normalShifts: 22, weekdayOtHours: 2.5, publicHolidayShifts: 1 });
+    expect(t).toEqual({ ...zero, normalShifts: 22, weekdayOtHours: 2.5, publicHolidayShifts: 1, normalExtensionHours: 22 });
     const r = calculatePay({ ...t, deductions: cfg.defaultDeductions }, cfg);
-    // Was 3779.35 / 3014.35 before the normal-shift extension (+389.42 gross, CPF 755 → 833).
-    expect(r.gross).toBe(4168.77);
-    expect(r.net).toBe(3325.77);
+    // Was 3779.35 / 3014.35 before the normal-shift extension (+519.23 gross at 1 h each).
+    expect(r.gross).toBe(4298.58);
+    expect(r.net).toBe(3429.58);
+  });
+});
+
+describe('weekday clock-out per day (M33)', () => {
+  it('setNormalEnd keeps an OT / long-OT state, makes an off day worked, and stores 6:45 as no field', () => {
+    let e = setDayStatus([], TUE, 'ot');
+    e = setNormalEnd(e, TUE, '0730');
+    expect(e).toEqual([{ id: expect.any(String), date: TUE, status: 'ot', normalEnd: '0730' }]);
+    e = setNormalEnd(e, TUE, '0645');
+    expect(e).toEqual([{ id: expect.any(String), date: TUE, status: 'ot' }]);
+    expect('normalEnd' in e[0]).toBe(false);
+    expect(setNormalEnd([], WED, '0700')).toEqual([{ id: expect.any(String), date: WED, status: 'worked', normalEnd: '0700' }]);
+    expect(setNormalEnd(applyHoldOption([], WED, 'otLong'), WED, '0700')[0]).toMatchObject({ status: 'otLong', normalEnd: '0700' });
+  });
+
+  it('setNormalEnd ignores Saturdays and Sundays (returns the same list)', () => {
+    const e: OtEntry[] = [];
+    expect(setNormalEnd(e, SAT, '0700')).toBe(e);
+    expect(setNormalEnd(e, SUN, '0730')).toBe(e);
+  });
+
+  it('worked → OT keeps the day’s clock-out; a public holiday drops it', () => {
+    let e = setNormalEnd([], TUE, '0730');
+    e = applyHoldOption(e, TUE, 'otLong');
+    expect(e[0]).toMatchObject({ status: 'otLong', normalEnd: '0730' });
+    e = togglePublicHoliday(e, TUE);
+    expect(e[0].normalEnd).toBeUndefined();
+  });
+
+  it('per-day clock-outs sum into the extension: 6:45 + 7:00 + 7:30 = 1 + 1.25 + 1.75 = 4 h', () => {
+    let e = setNormalEnd([], TUE, '0645');
+    e = setNormalEnd(e, WED, '0700');
+    e = setNormalEnd(e, '2026-09-17', '0730');
+    const t = summariseEntries(e, cycle);
+    expect(t.normalShifts).toBe(3);
+    expect(t.normalExtensionHours).toBe(4);
+  });
+
+  it('migrateEntries keeps a valid weekday clock-out and drops invalid or weekend ones', () => {
+    const out = migrateEntries([
+      { id: 'a', date: TUE, status: 'worked', normalEnd: '0700' },
+      { id: 'b', date: WED, status: 'worked', normalEnd: '0630' },
+      { id: 'c', date: SAT, status: 'worked', normalEnd: '0730' },
+    ] as unknown as OtEntry[], { short: 1, long: 1.25 });
+    expect(out.find((x) => x.date === TUE)?.normalEnd).toBe('0700');
+    expect(out.find((x) => x.date === WED)).not.toHaveProperty('normalEnd');
+    expect(out.find((x) => x.date === SAT)).not.toHaveProperty('normalEnd');
   });
 });
 
