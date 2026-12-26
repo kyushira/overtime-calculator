@@ -225,14 +225,14 @@ export default function App({ module }: { module: Mode }) {
         {/* Pinned summary. Calculator: full grid that collapses on scroll. Breakdown/Target/Months: one-line strip. Settings/Car: none. */}
         {/* A labelled region, so the pinned figures sit inside a landmark (axe: region). */}
         {summary === 'full' && (
-          <section aria-label="Pay summary" className="sticky top-0 z-20 border-b border-slate-200 bg-surface/90 backdrop-blur-md">
+          <section aria-label="Pay summary" className="sticky top-0 z-20 pay-sticky">
             <div className={`mx-auto max-w-6xl px-3 transition-[padding] duration-200 sm:px-6 ${compact ? 'py-1.5' : 'py-2 sm:py-4'}`}>
               <SummaryCards result={result} hidden={hidePay} compact={compact} periodLabel={periodLabel} />
             </div>
           </section>
         )}
         {summary === 'strip' && (
-          <div className="sticky top-0 z-20 border-b border-slate-200 bg-surface/90 backdrop-blur-md">
+          <div className="sticky top-0 z-20 pay-sticky">
             <div className="mx-auto max-w-6xl px-3 sm:px-6">
               <SummaryStrip
                 result={result}

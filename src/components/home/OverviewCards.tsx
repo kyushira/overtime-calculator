@@ -5,7 +5,6 @@ import { formatSGD, goalAmountText, goalProgress, heroStatus, type StatusTone } 
 import { daysToPayday, normalisePayDay } from '../../budget/dashboardModel';
 import { goalShortfall, requiredMonthly, type GoalState } from '../../budget/goalModel';
 import { flowShares, mergeUpcoming, paydayText, type FlowShares, type UpcomingEntry } from '../../home/overviewModel';
-import { BUCKET_TONE } from '../../budget/budgetTones';
 import { upcoming, UPCOMING_WINDOW_DAYS } from '../../subscriptions/subscriptionsModel';
 import { PlanBarGraph, PlanLegend } from '../budget/PlanBar';
 import { btnOutline, btnPrimary } from '../ui';
@@ -82,20 +81,21 @@ export function OverviewHero({ plan, hidden = false }: { plan: OverviewPlan; hid
   );
 }
 
-/** One row of the money-flow card: colour swatch, label, share, and a bar. Width is clamped to 0..100. */
-function FlowRow({ label, share, swatch }: { label: string; share: number | null; swatch: string }) {
+/** One row of the money-flow card: colour dot, label, share, and a bar. Width is clamped to 0..100.
+ *  `hue` is a CSS colour (a v6 meaning-map token); the dot and the bar fill use the same value. */
+function FlowRow({ label, share, hue }: { label: string; share: number | null; hue: string }) {
   const width = share === null ? 0 : Math.min(100, Math.max(0, share));
   return (
     <li>
       <div className="flex items-center justify-between gap-3 text-[13px]">
         <span className="inline-flex items-center gap-1.5 text-slate-700">
-          <span aria-hidden className={`size-2 rounded-full ${swatch}`} />
+          <span aria-hidden className="size-2 rounded-full" style={{ background: hue }} />
           {label}
         </span>
         <span className="tabular-nums font-medium text-slate-900">{share === null ? '—' : `${Math.round(share)}%`}</span>
       </div>
-      <div aria-hidden className="mt-1.5 h-2 overflow-hidden rounded-full bg-chart-track">
-        <div className={`h-full rounded-full ${swatch}`} style={{ width: `${width}%` }} />
+      <div aria-hidden className="v6-track mt-1.5 h-2 overflow-hidden rounded-full">
+        <div className="h-full rounded-full" style={{ width: `${width}%`, background: hue }} />
       </div>
     </li>
   );
@@ -108,10 +108,10 @@ export function MoneyFlowCard({ flow }: { flow: FlowShares }) {
       <h2 id="flow-title" className="text-[15px] font-semibold text-slate-900">Money flow</h2>
       <p className="mt-0.5 text-[13px] text-slate-500">Share of net income</p>
       <ul className="mt-4 space-y-3">
-        <FlowRow label="Needs" share={flow.needs} swatch={BUCKET_TONE.needs.fill} />
-        <FlowRow label="Wants" share={flow.wants} swatch={BUCKET_TONE.wants.fill} />
-        <FlowRow label="Savings" share={flow.savings} swatch={BUCKET_TONE.savings.fill} />
-        <FlowRow label="Free" share={flow.free} swatch="bar-striped" />
+        <FlowRow label="Needs" share={flow.needs} hue="var(--c-needs)" />
+        <FlowRow label="Wants" share={flow.wants} hue="var(--c-wants)" />
+        <FlowRow label="Savings" share={flow.savings} hue="var(--c-savings)" />
+        <FlowRow label="Free" share={flow.free} hue="var(--c-free)" />
       </ul>
     </section>
   );
@@ -183,9 +183,9 @@ export function SavingsGoalCard({ goal, today, hidden = false }: { goal: GoalSta
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(progress * 100)}
-        className="mt-3 h-2 overflow-hidden rounded-full bg-chart-track"
+        className="v6-track mt-3 h-2 overflow-hidden rounded-full"
       >
-        <div className="h-full rounded-full bg-good" style={{ width: `${progress * 100}%` }} />
+        <div className="h-full rounded-full" style={{ width: `${progress * 100}%`, background: 'var(--c-savings)' }} />
       </div>
       <p className="mt-3 text-[13px] tabular-nums text-slate-600">
         {`Need ${fmt(required)}/mo · Budgeting ${fmt(goal.contribution)}/mo`}

@@ -198,6 +198,47 @@
   border-radius: 999px;
 }
 
+/* Tracks under the money-flow, gross-stack and savings bars (spec 4 Charts): --track, r999, no inner line. */
+.v6-track {
+  background: var(--track);
+}
+
+/* Breakdown table (spec 4): th 12/400 --text-2, cells 15/400 --text, sub-line 12/16 --text-2,
+   1px --divider rows, totals 600, net row 17/600 in --c-net. Classes replace the old slate utilities. */
+.bd-head {
+  background: transparent;
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-2);
+  font: 400 12px/16px var(--font-sans);
+}
+.bd-row {
+  border-top: 1px solid var(--divider);
+}
+.bd-name {
+  font: 400 15px/22px var(--font-sans);
+  color: var(--text);
+}
+.bd-sub {
+  font: 400 12px/16px var(--font-sans);
+  color: var(--text-2);
+}
+.bd-amt {
+  font: 400 15px/22px var(--font-sans);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.bd-total {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.bd-net {
+  font: 600 17px/22px var(--font-sans);
+  color: var(--c-net);
+  font-variant-numeric: tabular-nums;
+}
+
 
 /* ---- Tab bar (spec 3): fixed capsule, blur 24px, z 40. ---- */
 .tabbar {

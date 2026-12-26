@@ -9,12 +9,12 @@ type Cat = 'basic' | 'allowance' | 'weekday' | 'saturday' | 'sunday' | 'ph' | 'd
 
 const CAT: Record<Cat, { label: string; short?: string; tint: string; ring: string; fill: string }> = {
   // Fills are theme tokens (CSS vars), applied via style= so they resolve per theme.
-  basic: { label: 'Basic', tint: 'bg-slate-100', ring: 'text-slate-600', fill: 'var(--color-chart-basic)' },
-  allowance: { label: 'Allowances', short: 'Allow.', tint: 'bg-good-bg', ring: 'text-good', fill: 'var(--color-chart-allowance)' },
-  weekday: { label: 'Weekday OT', short: 'Wkday', tint: 'bg-accent-bg', ring: 'text-accent', fill: 'var(--color-chart-weekday)' },
-  saturday: { label: 'Saturday', short: 'Sat', tint: 'bg-sat-bg', ring: 'text-sat', fill: 'var(--color-chart-saturday)' },
-  sunday: { label: 'Sunday', short: 'Sun', tint: 'bg-sun-bg', ring: 'text-sun', fill: 'var(--color-chart-sunday)' },
-  ph: { label: 'Public holiday', short: 'PH', tint: 'bg-ph-bg', ring: 'text-ph', fill: 'var(--color-chart-ph)' },
+  basic: { label: 'Basic', tint: 'bg-slate-100', ring: 'text-slate-600', fill: 'var(--c-gross)' },
+  allowance: { label: 'Allowances', short: 'Allow.', tint: 'bg-good-bg', ring: 'text-good', fill: 'var(--text-2)' },
+  weekday: { label: 'Weekday OT', short: 'Wkday', tint: 'bg-accent-bg', ring: 'text-accent', fill: 'var(--c-weekday)' },
+  saturday: { label: 'Saturday', short: 'Sat', tint: 'bg-sat-bg', ring: 'text-sat', fill: 'var(--c-sat)' },
+  sunday: { label: 'Sunday', short: 'Sun', tint: 'bg-sun-bg', ring: 'text-sun', fill: 'var(--c-sun)' },
+  ph: { label: 'Public holiday', short: 'PH', tint: 'bg-ph-bg', ring: 'text-ph', fill: 'var(--pink-2)' },
   deduction: { label: 'Deduction', tint: 'bg-bad-bg', ring: 'text-bad', fill: 'var(--color-chart-deduction)' },
 };
 
@@ -128,7 +128,7 @@ function GrossSplit({ result }: { result: PayResult }) {
                 )}
               </span>
               <span className="hidden w-24 sm:block">
-                <span className="block h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <span className="v6-track block h-1.5 overflow-hidden rounded-full">
                   <span
                     className="anim-grow-x block h-full rounded-full"
                     style={{ width: `${(p.amount / gross) * 100}%`, background: CAT[p.cat].fill, '--i': i } as CSSProperties}
@@ -151,36 +151,36 @@ function GrossSplit({ result }: { result: PayResult }) {
 
 export function Breakdown({ result, rules }: { result: PayResult; rules: PayRules }) {
   const Row = ({ item, negative, cat, note }: { item: LineItem; negative?: boolean; cat: Cat; note?: string }) => (
-    <tr className="border-t border-slate-100 transition-colors duration-150 hover:bg-slate-50">
+    <tr className="bd-row">
       <td className="py-2.5 pr-2 pl-3 sm:pl-4">
         <div className="flex items-center gap-2.5">
           <RowIcon cat={cat} />
           <div className="min-w-0">
-            <div className="font-medium text-slate-900">{item.label}</div>
+            <div className="bd-name">{item.label}</div>
             {item.quantity !== undefined && (
-              <div className="text-xs text-slate-400">
+              <div className="bd-sub">
                 {num(item.quantity)} {item.unit} × {money(item.rate ?? 0)}
               </div>
             )}
-            {note && <div className="text-xs text-slate-400">{note}</div>}
+            {note && <div className="bd-sub">{note}</div>}
           </div>
         </div>
       </td>
-      <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-slate-900 sm:pr-4">
+      <td className="py-2.5 pr-3 text-right bd-amt sm:pr-4">
         {negative ? `−${money(item.amount)}` : money(item.amount)}
       </td>
     </tr>
   );
 
   const Total = ({ label, value, strong }: { label: string; value: number; strong?: boolean }) => (
-    <tr className={`border-t border-slate-200 ${strong ? 'bg-tile-mint' : 'bg-slate-50'}`}>
-      <td className="py-2.5 pl-3 font-semibold text-slate-900 sm:pl-4">{label}</td>
-      <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-slate-900 sm:pr-4">{money(value)}</td>
+    <tr className={`bd-row ${strong ? 'bg-tile-mint' : 'bg-slate-50'}`}>
+      <td className={`py-2.5 pl-3 sm:pl-4 ${strong ? 'bd-net' : 'bd-total'}`}>{label}</td>
+      <td className={`py-2.5 pr-3 text-right tabular-nums sm:pr-4 ${strong ? 'bd-net' : 'bd-total'}`}>{money(value)}</td>
     </tr>
   );
 
   const Group = ({ children }: { children: string }) => (
-    <tr className="border-t border-slate-100">
+    <tr className="bd-row">
       <td colSpan={2} className="px-3 pt-4 pb-1.5 sm:px-4"><SectionLabel>{children}</SectionLabel></td>
     </tr>
   );
@@ -193,7 +193,7 @@ export function Breakdown({ result, rules }: { result: PayResult; rules: PayRule
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-y border-slate-200 bg-slate-50 text-left text-[11px] uppercase tracking-[0.05em] text-slate-500">
+              <tr className="bd-head text-left">
                 <th className="py-2.5 pl-3 font-medium sm:pl-4">Item</th>
                 <th className="py-2.5 pr-3 text-right font-medium sm:pr-4">Amount</th>
               </tr>
