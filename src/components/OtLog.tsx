@@ -42,13 +42,13 @@ export const LONG_PRESS_MS = 450;
 const MOVE_TOLERANCE = 10;
 
 /** Colour per calendar state. Shared by the day buttons and the legend. */
+// v6 calendar (spec section 4): OT cells are a 16% wash of the meaning-map hue (weekday indigo,
+// Saturday amber, Sunday + PH pink). Wash, ink and surface live in glass-pay.css (.day-ot-*).
 function dayStyle(kind: DayKind, status: DayStatus | undefined) {
-  if (!status) return kind === 'weekday' ? 'bg-surface text-slate-700 ring-1 ring-slate-200 hover:ring-slate-300' : 'bg-slate-100 text-slate-400 ring-1 ring-slate-200 hover:ring-slate-300';
-  if (status === 'ph') return 'bg-ph-bg text-ph ring-1 ring-ph/45';
-  if (kind === 'sunday') return 'bg-sun-bg text-sun ring-1 ring-sun/35';
-  if (kind === 'saturday') return 'bg-sat-bg text-sat ring-1 ring-sat/35';
-  if (status === 'ot') return 'bg-accent-solid text-white ring-1 ring-accent';
-  if (status === 'otLong') return 'bg-accent-dark text-white ring-1 ring-accent-dark';
+  if (!status) return kind === 'weekday' ? 'text-slate-700 ring-1 ring-slate-200 hover:ring-slate-300' : 'text-slate-400 ring-1 ring-slate-200 hover:ring-slate-300';
+  if (status === 'ph' || kind === 'sunday') return 'day-ot-sun';
+  if (kind === 'saturday') return 'day-ot-sat';
+  if (status === 'ot' || status === 'otLong') return 'day-ot-wk';
   return 'bg-good-bg text-good ring-1 ring-good/35';
 }
 
@@ -268,10 +268,10 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
                   onChange(tapDay(entries, iso));
                 }}
                 style={{ WebkitTouchCallout: 'none', touchAction: 'manipulation' }}
-                className={`day-cell relative min-h-11 min-w-0 select-none rounded-lg py-1 text-sm font-semibold leading-tight transition-[background-color,color,box-shadow] duration-200 ease-out [-webkit-user-select:none] ${dayStyle(kind, status)} ${isOpen ? 'z-10 ring-2 ring-ink' : ''}`}
+                className={`day-cell relative min-h-11 min-w-0 select-none rounded-lg py-1 text-sm font-semibold leading-tight transition-[background-color,color,box-shadow] duration-200 ease-out [-webkit-user-select:none] ${dayStyle(kind, status)} ${isOpen ? 'z-10' : ''}`}
               >
                 {d.getDate()}
-                <span className={`block text-[10px] leading-none ${status === 'ph' ? 'font-bold tracking-wide' : 'font-medium opacity-80'}`}>{sub}</span>
+                <span className={`day-badge block text-[11px] font-semibold leading-none ${status === 'ph' ? 'tracking-wide' : ''}`}>{sub}</span>
                 {isPressing && (
                   <>
                     {/* Press-progress ring: grows beyond the cell so it shows around the thumb. */}

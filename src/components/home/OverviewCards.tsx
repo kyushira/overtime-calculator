@@ -57,7 +57,7 @@ export function OverviewHero({ plan, hidden = false }: { plan: OverviewPlan; hid
   const statusText = hidden ? maskMoneyInText(status.text) : status.text;
 
   return (
-    <section aria-label="This month" className="glass glass-tint-lav home-card home-hero anim-fade-up min-w-0">
+    <section aria-label="This month" className="glass home-card home-hero anim-fade-up min-w-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[13px] text-slate-500">Net income this month</p>
@@ -199,7 +199,7 @@ export function SavingsGoalCard({ goal, today, hidden = false }: { goal: GoalSta
 export function OverviewSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label="Loading overview" className="flex flex-col gap-3.5">
-      <div className="glass glass-tint-lav home-card home-hero min-h-[220px] space-y-3">
+      <div className="glass home-card home-hero min-h-[220px] space-y-3">
         <div className="home-skel-bar w-1/3 motion-safe:animate-pulse" />
         <div className="home-skel-bar h-10 w-2/3 motion-safe:animate-pulse" />
         <div className="home-skel-bar w-full motion-safe:animate-pulse" />

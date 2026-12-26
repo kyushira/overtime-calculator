@@ -62,7 +62,7 @@ import { useBudgetStore, type BudgetData } from './useBudgetStore';
 export function BudgetPage() {
   const data = useBudgetStore();
   return (
-    <div className={`app-bg min-h-screen bg-page text-slate-900 ${BUDGET_SCROLL_PAD}`}>
+    <div className={`min-h-screen bg-page text-slate-900 ${BUDGET_SCROLL_PAD}`}>
       <ModuleHeader title="Budgeting" blurb="Plan your monthly budget" />
       <main aria-labelledby="view-title" className="mx-auto max-w-2xl space-y-3 overflow-x-clip px-4 pt-4 sm:px-6 sm:pt-6">
         {data.ready ? <Plan data={data} /> : <BudgetSkeleton />}

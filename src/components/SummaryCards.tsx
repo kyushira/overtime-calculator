@@ -12,8 +12,6 @@ interface Tile {
   /** Sub-line contains a money figure (masked when hidden). */
   subMoney?: boolean;
   fill: string;
-  /** Dark-theme glow for the tile (no-op in light). */
-  glow: string;
   hero?: boolean;
 }
 
@@ -33,7 +31,7 @@ function TileValue({ label, value, negative, hidden, hero }: { label: string; va
   // Sizes keep "S$ 12,345.67" inside a half-width tile at 390px (2×2 grid).
   return (
     <div
-      className={`grid tabular-nums tracking-[-0.02em] text-slate-900 ${hero ? 'text-[34px] leading-10 font-bold' : 'text-[20px] leading-7 font-bold sm:text-[22px]'}`}
+      className={`ink grid tabular-nums tracking-[-0.02em] ${hero ? 'text-[40px] leading-[46px] font-bold' : 'text-[20px] leading-7 font-bold sm:text-[22px]'}`}
       role="img"
       aria-label={`${label} ${hidden ? 'hidden' : `${negative ? 'minus ' : ''}${money(value)}`}`}
     >
@@ -81,13 +79,13 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
     );
   }
 
-  // Liquid Glass tiles (spec §4 "Pay summary tiles"): each its own .glass with a hue tint and glow.
+  // v6 summary tiles (spec §4): card recipe + 12% hue wash; the VALUE carries the bright hue.
   // Net is the hero: full width on top. Order and amounts are otherwise unchanged.
   const tiles: Tile[] = [
-    { key: 'net', label: 'Net pay', value: result.net, sub: 'take-home', fill: 'glass glass-tint-mint', glow: '', hero: true },
-    { key: 'gross', label: 'Gross pay', value: result.gross, sub: `OT ${money(ot)}`, subMoney: true, fill: 'glass glass-tint-blue', glow: '' },
-    { key: 'cpf', label: `CPF ${+(result.cpfRate * 100).toFixed(2)}%`, value: result.cpf, negative: true, sub: 'of gross, rounded down', fill: 'glass glass-tint-lav', glow: '' },
-    { key: 'other', label: 'Other deductions', value: otherDeductions, negative: true, sub: `${result.otherDeductions.length} item(s)`, fill: 'glass glass-tint-peach', glow: '' },
+    { key: 'net', label: 'Net pay', value: result.net, sub: 'take-home', fill: 'glass wash hue-net', hero: true },
+    { key: 'gross', label: 'Gross pay', value: result.gross, sub: `OT ${money(ot)}`, subMoney: true, fill: 'glass wash hue-gross' },
+    { key: 'cpf', label: `CPF ${+(result.cpfRate * 100).toFixed(2)}%`, value: result.cpf, negative: true, sub: 'of gross, rounded down', fill: 'glass wash hue-cpf' },
+    { key: 'other', label: 'Other deductions', value: otherDeductions, negative: true, sub: `${result.otherDeductions.length} item(s)`, fill: 'glass wash hue-deduct' },
   ];
 
   return (
@@ -104,14 +102,11 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
             style={{ '--i': i } as CSSProperties}
             className={`anim-fade-up pay-tile relative min-w-0 overflow-hidden ${t.hero ? 'col-span-2 lg:col-span-4' : t.key === 'other' ? 'col-span-2 lg:col-span-1' : ''} ${t.fill}`}
           >
-            {t.hero && (
-              <div aria-hidden className="halftone pointer-events-none absolute right-0 bottom-0 hidden h-full w-28 text-good/20 [mask-image:linear-gradient(to_left,black,transparent)] sm:block lg:w-32" />
-            )}
             <div className="relative">
               <div className="truncate text-[12px] font-medium text-slate-500 lg:text-[13px] sm:text-[13px]">{t.label}</div>
               <TileValue label={t.label} value={t.value} negative={t.negative} hidden={hidden} hero={t.hero} />
               <div className="mt-1.5 hidden text-[12px] leading-4 text-slate-500 sm:block">
-                <span className="lg-text-lift">{hidden && t.subMoney ? 'OT ••••' : t.sub}</span>
+                <span>{hidden && t.subMoney ? 'OT ••••' : t.sub}</span>
               </div>
             </div>
           </div>

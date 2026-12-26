@@ -7,7 +7,7 @@ import { SyncUnlinked } from './SyncUnlinked';
 export function SyncPage() {
   const { ready, linked } = useSync();
   return (
-    <div className="app-bg min-h-screen bg-page text-slate-900">
+    <div className="min-h-screen bg-page text-slate-900">
       <ModuleHeader title="Sync" blurb="Keep your data on your devices" />
       <main className="mx-auto max-w-xl px-3 pt-4 pb-10 sm:px-6 sm:pt-6">
         <p className="text-[13px] text-slate-500">

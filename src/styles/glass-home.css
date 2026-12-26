@@ -1,152 +1,68 @@
 /*
- * Home-only Liquid Glass layout. Shared tokens and utilities (.glass, .glass-inset, .glass-tint-*,
- * .app-bg-layer, .blob--*) live in glass.css. This file only places them on Home.
- * Every selector starts with .home-screen so Pay and the rest of the app are untouched.
- * Source: /opt/data/cache/scratch/liquid-glass-spec.md (sections 1, 2, 4, 5, 8, 10).
+ * Home-only layout on the v6 card recipe. Tokens and .glass / .glass-inset / .wash live in glass.css.
+ * Source: /opt/data/cache/scratch/liquid-glass-spec.md (sections 3, 4, 5, 8).
  */
 
-/* ---- Text tokens lifted for glass (spec section 10). Scoped to Home only. ---- */
-:root.dark .home-screen {
-  --color-slate-400: #c3c9d7;
-  --color-slate-500: #dadee8;
-  --color-slate-600: #e6e9f1;
-  --color-slate-700: #eceff6;
-  --color-slate-900: #f5f6fa;
-  --color-home-title: #f5f6fa;
-  --color-home-sub: #eef0f5;
-  --color-home-chevron: #b8bfd0;
-}
-:root:not(.dark) .home-screen {
-  --color-home-sub: #4f5564;
-}
-
-/* ---- Large title (spec section 5) ---- */
+/* Large title (spec 5: 34/41 700). */
 .home-screen .home-title {
   font: 700 34px/41px var(--font-sans);
   letter-spacing: -0.022em;
 }
 
-/* ---- Cards: spec section 4 (card r28, pad 16, title 17/22 600) ---- */
+/* Cards (spec 4: padding 16, title 17/22 600). Flat, no text-shadow. */
 .home-screen .home-card {
   padding: var(--pad-card);
-  text-shadow: var(--text-lift);
 }
 .home-screen .home-card h2 {
   font: 600 17px/22px var(--font-sans);
   letter-spacing: -0.02em;
 }
 
-/* Hero: tinted glass (lavender) with a coloured outer glow, spec section 4/1. */
-.home-screen .home-hero {
-  box-shadow: var(--glass-inner-light), inset 0 0 40px rgba(150, 130, 255, 0.12), var(--glass-shadow),
-    0 10px 40px -12px rgba(118, 96, 255, 0.55);
-}
+/* Net income hero (spec 5: 40/46 700, green = the net hue). */
 .home-screen .home-hero-num {
   font: 700 40px/46px var(--font-sans);
   letter-spacing: -0.03em;
   margin-top: 4px;
 }
 
-/* Dark hero sits on a lavender tint: lift its secondary text and the amber status line so they
-   clear 4.5:1 over the bright blob (measured, see report). Light theme keeps the token colours. */
-:root.dark .home-screen .home-hero .text-slate-500 {
-  color: #ffffff;
-}
-:root.dark .home-screen .home-hero .text-slate-400 {
-  color: #ffffff;
-}
-:root.dark .home-screen .home-hero .text-sat {
-  color: #ffe2b8;
-}
-/* Light hero: the lavender tint is light, so the grey and amber status text is darkened to clear
-   4.5:1 (measured worst case over the tint). */
-:root:not(.dark) .home-screen .home-hero .text-slate-500,
-:root:not(.dark) .home-screen .home-hero .text-slate-400 {
-  color: #3b4150;
-}
-:root:not(.dark) .home-screen .home-hero .text-sat {
-  color: #5e3805;
-}
-
-/* Free-share chip inside the hero: a nested inset, pill-shaped. */
+/* Free-share pill: nested inset, pill-shaped. */
 .home-screen .home-pill {
   border-radius: var(--r-pill);
 }
 
-/* Bars: track + inner shadow + highlight on the fill (spec section 4). */
-.home-screen .bg-chart-track {
-  background-color: var(--glass-track);
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.25);
-}
-.home-screen .bg-chart-track > * {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-
-/* Row dividers inside Upcoming: glass divider instead of the slate line. */
-.home-screen .divide-slate-200 > * + * {
-  border-color: var(--glass-divider);
-}
-
-/* Sync status: a glass card (spec section 4), same radius and padding as a card. */
+/* Sync row: a card, same radius and padding. */
 .home-screen .home-sync {
   border-radius: var(--r-card);
   padding: 12px 16px;
-  text-shadow: var(--text-lift);
 }
 
-/* Header icon buttons: 44px circles with backdrop blur and a rim (spec section 3). */
+/* Header eye / theme buttons: bare 44x44 icon buttons (spec 3). No fill, border, shadow or blur. */
 .home-screen .home-glass-btn {
-  position: relative;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  color: var(--color-slate-900);
-  background: var(--glass-sheen), var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  box-shadow: var(--glass-inner-light), var(--glass-shadow-inset);
-}
-.home-screen .home-glass-btn::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: var(--glass-rim-edge);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  pointer-events: none;
-}
-
-/* ---- Quick-action tiles: standalone, tinted, NO backdrop blur (keeps blur count <= 8). ---- */
-.home-screen .home-tile {
-  position: relative;
+  border-radius: var(--r-pill);
+  background: transparent;
   border: 0;
-  border-radius: var(--r-tile);
+  box-shadow: none;
+  color: var(--text-2);
+}
+.home-screen .home-glass-btn:active {
+  background: var(--surface);
+}
+
+/* Quick-action tiles: card recipe at r12 (inner), 12 padding, the hue wash behind. */
+.home-screen .home-tile {
+  border-radius: var(--r-inner);
   padding: var(--pad-tile);
-  text-shadow: var(--text-lift);
-}
-.home-screen .home-tile::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: var(--glass-rim-edge);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  pointer-events: none;
 }
 
-/* Grid of quick-action tiles: 14px gap like the cards. */
+/* Grid of quick-action tiles: 8px grid gap (spec 6). */
 .home-screen .home-tiles {
-  gap: 14px;
+  gap: 8px;
 }
 
-/* ---- Entrance: `backwards` fill only (spec section 1). index.css .anim-fade-up uses `both`, which
-   would keep glass ancestors as backdrop roots. This override is scoped to Home. ---- */
+/* Entrance: `backwards` fill only (spec 1.1). A finished `both`/`forwards` filling animation would
+   make the card a backdrop root. */
 .home-screen .anim-fade-up {
   animation: fade-up 400ms var(--ease-out-soft) backwards;
   animation-delay: calc(var(--i, 0) * 50ms);
@@ -157,39 +73,9 @@
   }
 }
 
-/* Loading skeleton: track bars inside glass cards (spec section 8). */
+/* Loading skeleton bars: --track, r999 (spec 8). */
 .home-screen .home-skel-bar {
   height: 12px;
   border-radius: var(--r-pill);
-  background: var(--glass-track);
-}
-
-/* ---- Reduced transparency: opaque surfaces, no blur on the header buttons. ---- */
-@media (prefers-reduced-transparency: reduce) {
-  .home-screen .home-glass-btn {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: var(--color-surface);
-  }
-}
-
-/* ---- Money-flow "Free" swatch (spec §8): the only .size-2.bar-striped on Home. The shared
-   .bar-striped is surface-coloured stripes, which go nearly black on dark glass. ---- */
-.home-screen .size-2.bar-striped {
-  background-color: rgba(255, 255, 255, 0.3);
-  background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.85) 0 2px, transparent 2px 5px);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
-}
-:root:not(.dark) .home-screen .size-2.bar-striped {
-  background-color: rgba(16, 24, 40, 0.18);
-  background-image: repeating-linear-gradient(-45deg, rgba(16, 24, 40, 0.6) 0 2px, transparent 2px 5px);
-  box-shadow: 0 0 0 1px rgba(16, 24, 40, 0.45);
-}
-
-/* ---- L0 colour blobs: one extra lavender blob so the backdrop has 5 (spec section 2). ---- */
-.home-screen .home-blob-lav2 {
-  width: 100vw;
-  height: 100vw;
-  left: 55vw;
-  top: 48vh;
+  background: var(--track);
 }

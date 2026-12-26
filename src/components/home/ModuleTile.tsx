@@ -43,8 +43,8 @@ function TileContent({ module, live }: { module: HomeModule; live: boolean }) {
 /** One grid cell. The outer wrapper fades in on load; the inner tile handles interaction. */
 export function ModuleTile({ module, index }: { module: HomeModule; index: number }) {
   const tint = tileTint(module.id);
-  // Hue fill comes from the glass tint classes (translucent hue, own glow); tints.ts keeps the bg-tile names.
-  const fill = tint.fill.replace('bg-tile-', 'glass-tint-');
+  // Card recipe + v6 hue wash (tints.ts).
+  const fill = tint.fill;
   const style = { '--i': index } as CSSProperties;
 
   if (module.status === 'soon' || !module.href) {

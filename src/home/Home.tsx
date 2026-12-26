@@ -3,7 +3,6 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import '../styles/glass-home.css';
-import { HomeBackdrop } from '../components/glass/HomeBackdrop';
 import { ModuleTile } from '../components/home/ModuleTile';
 import { MoneyFlowCard, OverviewHero, overviewPlan, OverviewSkeleton, SavingsGoalCard, UpcomingCard } from '../components/home/OverviewCards';
 import { useBudgetStore, type BudgetData } from '../components/budget/useBudgetStore';
@@ -49,7 +48,6 @@ export function Home() {
 
   return (
     <div className="home-screen min-h-screen text-home-title">
-      <HomeBackdrop />
       <header className="mx-auto flex max-w-xl items-start justify-between gap-2 px-4 md:max-w-4xl">
         <div className="min-w-0 pt-6 pb-1">
           <p suppressHydrationWarning className="text-[13px] font-medium text-home-sub">
