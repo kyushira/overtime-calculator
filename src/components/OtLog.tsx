@@ -1,5 +1,5 @@
 import { CalendarCheck, Check, Clock, Eraser, Hand, Landmark, Moon, Sun, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { pop } from '../hooks/useMotion';
 import type { DayKind, DayStatus, DayTotals, NormalEnd, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
@@ -20,7 +20,7 @@ import {
 } from '../utils/dayLog';
 import { money, num } from '../utils/format';
 import { normalExtraHours, saturdayExtraHours, sundayExtraHours } from '../utils/payroll';
-import { menuPlacement } from './glass/menuPlacement';
+import { EDGE, menuPlacement, type Placement, type Rect } from './glass/menuPlacement';
 
 interface Props {
   cycle: PayCycle;
@@ -95,9 +95,28 @@ function changeLabel(status: DayStatus | undefined, kind: DayKind, h: OtHours, e
 
 const shortDate = (d: Date) => d.toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
 
+/** The hour badge under a day number: PH, OT hours, a clock-out time, or the month (or nothing). */
+function badgeText(kind: DayKind, status: DayStatus | undefined, end: ClockOut | undefined, h: OtHours, month?: string) {
+  return status === 'ph' ? 'PH'
+    : kind === 'weekday' && status === 'ot' ? `+${fmtHours(h.short)}h`
+    : kind === 'weekday' && status === 'otLong' ? `+${fmtHours(h.long)}`
+    : (kind === 'saturday' || kind === 'sunday') && status === 'worked' ? CLOCK_OUT_SHORT[end ?? '0630']
+    : kind === 'weekday' && status === 'worked' && end ? CLOCK_OUT_SHORT[end]
+    : month ?? '\u00a0';
+}
+
+/** Badge ink of a worked day, matching the .day-ot-* washes in glass-pay.css (none for off days). */
+function badgeInk(kind: DayKind, status: DayStatus | undefined): string | undefined {
+  if (!status) return undefined;
+  if (status === 'ph' || kind === 'sunday') return 'var(--c-sun)';
+  if (kind === 'saturday') return 'var(--c-sat)';
+  if (status === 'ot' || status === 'otLong') return 'var(--c-weekday)';
+  return undefined;
+}
+
+/** The day whose hold menu is open. Its rects are read from the DOM when the menu opens. */
 interface Menu {
   iso: string;
-  rect: { top: number; bottom: number; left: number; width: number; height: number };
 }
 
 /**
@@ -148,8 +167,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
       } catch {
         /* not supported */
       }
-      const r = el.getBoundingClientRect();
-      setMenu({ iso, rect: { top: r.top, bottom: r.bottom, left: r.left, width: r.width, height: r.height } });
+      setMenu({ iso });
     }, LONG_PRESS_MS);
     press.current = { iso, x: ev.clientX, y: ev.clientY, timer };
   };
@@ -189,14 +207,15 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
   const chip = 'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition duration-150 ease-out active:scale-[0.96]';
   const ic = { size: 14, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
-  const legend: { cls: string; label: string; mark?: string }[] = [
-    { cls: dayStyle('weekday', undefined), label: 'Off' },
-    { cls: dayStyle('weekday', 'worked'), label: 'Worked' },
-    { cls: dayStyle('weekday', 'ot'), label: `+${fmtHours(otHours.short)}h OT` },
-    { cls: dayStyle('weekday', 'otLong'), label: `+${fmtHours(otHours.long)}h OT` },
-    { cls: dayStyle('saturday', 'worked'), label: 'Sat' },
-    { cls: dayStyle('sunday', 'worked'), label: 'Sun' },
-    { cls: dayStyle('weekday', 'ph'), label: 'Public holiday', mark: 'PH' },
+  // Each chip gets an 8px dot in its type hue (spec 4 Legend). Off and Worked have no OT hue: neutral dot.
+  const legend: { cls: string; label: string; dot: string; mark?: string }[] = [
+    { cls: dayStyle('weekday', undefined), label: 'Off', dot: 'var(--text-3)' },
+    { cls: dayStyle('weekday', 'worked'), label: 'Worked', dot: 'var(--text-3)' },
+    { cls: dayStyle('weekday', 'ot'), label: `+${fmtHours(otHours.short)}h OT`, dot: 'var(--c-weekday)' },
+    { cls: dayStyle('weekday', 'otLong'), label: `+${fmtHours(otHours.long)}h OT`, dot: 'var(--c-weekday)' },
+    { cls: dayStyle('saturday', 'worked'), label: 'Sat', dot: 'var(--c-sat)' },
+    { cls: dayStyle('sunday', 'worked'), label: 'Sun', dot: 'var(--c-sun)' },
+    { cls: dayStyle('weekday', 'ph'), label: 'Public holiday', dot: 'var(--c-ph)', mark: 'PH' },
   ];
 
   return (
@@ -207,7 +226,8 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
 
       <ul className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-slate-600" aria-label="Calendar legend">
         {legend.map((l) => (
-          <li key={l.label} className="flex items-center gap-1.5">
+          <li key={l.label} className="pay-legend-item flex items-center gap-1.5">
+            <span aria-hidden className="pay-legend-dot" style={{ background: l.dot }} />
             <span className={`inline-flex size-3.5 items-center justify-center rounded-[4px] text-[6px] font-bold ${l.cls}`} aria-hidden>{l.mark}</span>
             {l.label}
           </li>
@@ -232,13 +252,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
             const status = byDate.get(iso)?.status;
             const end = clockOutOf(byDate.get(iso), kind);
             const showMonth = d.getDate() === 1 || d.getTime() === cycle.otStart.getTime();
-            const sub =
-              status === 'ph' ? 'PH'
-              : kind === 'weekday' && status === 'ot' ? `+${fmtHours(otHours.short)}h`
-              : kind === 'weekday' && status === 'otLong' ? `+${fmtHours(otHours.long)}`
-              : (kind === 'saturday' || kind === 'sunday') && status === 'worked' ? CLOCK_OUT_SHORT[end ?? '0630']
-              : kind === 'weekday' && status === 'worked' && end ? CLOCK_OUT_SHORT[end]
-              : showMonth ? d.toLocaleString('en', { month: 'short' }) : '\u00a0';
+            const sub = badgeText(kind, status, end, otHours, showMonth ? d.toLocaleString('en', { month: 'short' }) : undefined);
             const label = `${formatDate(d)}: ${stateLabel(kind, status, otHours, end)}`;
             const isPressing = pressing === iso;
             const isOpen = menu?.iso === iso;
@@ -319,26 +333,47 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
         </p>
       </div>
 
-      {menu && (
-        <HoldMenu
-          menu={menu}
-          status={byDate.get(menu.iso)?.status}
-          clockOut={clockOutOf(byDate.get(menu.iso), dayKind(parseIsoDate(menu.iso)!))}
-          otHours={otHours}
-          onChoose={(opt) => choose(menu.iso, opt)}
-          onClose={closeMenu}
-        />
-      )}
+      {menu && (() => {
+        const md = parseIsoDate(menu.iso)!;
+        const mKind = dayKind(md);
+        const mStatus = byDate.get(menu.iso)?.status;
+        const mEnd = clockOutOf(byDate.get(menu.iso), mKind);
+        const mShowMonth = md.getDate() === 1 || md.getTime() === cycle.otStart.getTime();
+        const held: HeldCell = {
+          day: md.getDate(),
+          sub: badgeText(mKind, mStatus, mEnd, otHours, mShowMonth ? md.toLocaleString('en', { month: 'short' }) : undefined),
+          ink: badgeInk(mKind, mStatus),
+        };
+        return (
+          <HoldMenu
+            menu={menu}
+            held={held}
+            status={mStatus}
+            clockOut={mEnd}
+            otHours={otHours}
+            onChoose={(opt) => choose(menu.iso, opt)}
+            onClose={closeMenu}
+          />
+        );
+      })()}
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Hold menu (portal, fixed-position, kept inside the viewport)        */
+/* Hold menu (spec 4.2): scrim, re-drawn held cell and menu on <body> */
 /* ------------------------------------------------------------------ */
 
-function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
+/** What the re-drawn held cell shows: the same day number and hour badge as the grid cell. */
+interface HeldCell {
+  day: number;
+  sub: string;
+  ink?: string;
+}
+
+function HoldMenu({ menu, held, status, clockOut, otHours, onChoose, onClose }: {
   menu: Menu;
+  held: HeldCell;
   status: DayStatus | undefined;
   clockOut: ClockOut | undefined;
   otHours: OtHours;
@@ -346,20 +381,39 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; above: boolean; originX: number } | null>(null);
+  const [tick, setTick] = useState(0);
+  const [geo, setGeo] = useState<{ cell: Rect; pos: Placement } | null>(null);
   const d = parseIsoDate(menu.iso)!;
   const kind = dayKind(d);
 
-  // Placement lives in glass/menuPlacement.ts: below the cell, above it in the bottom third,
-  // flipped if the other side doesn't fit, clamped to the viewport. Positions are viewport
-  // coordinates (position: fixed on <body>), and a scroll closes the menu below.
+  // Spec 4.2 geometry, read from the live DOM on open and again on resize. The calendar row is the
+  // held cell's own top/bottom (cells share a grid row); the card is its closest .glass ancestor.
+  // Portaled to <body>, so every rect here is viewport coordinates.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    const { width, height } = el.getBoundingClientRect();
-    const vp = { width: document.documentElement.clientWidth, height: window.innerHeight };
-    setPos(menuPlacement(menu.rect, vp, { width, height }));
-  }, [menu]);
+    const cellEl = document.querySelector<HTMLElement>(`[data-date="${menu.iso}"]`);
+    if (!el || !cellEl) return;
+    const cell = cellEl.getBoundingClientRect();
+    const card = (cellEl.closest('.glass') ?? cellEl).getBoundingClientRect();
+    // Width is set before measuring, so the height is taken at the width it will render at.
+    el.style.width = `${card.width - 2 * EDGE}px`;
+    const { height } = el.getBoundingClientRect();
+    const pos = menuPlacement({
+      cell,
+      row: { top: cell.top, bottom: cell.bottom },
+      card: { left: card.left, width: card.width },
+      viewport: { width: document.documentElement.clientWidth, height: window.innerHeight },
+      menuHeight: height,
+    });
+    setGeo({ cell, pos });
+  }, [menu.iso, tick]);
+
+  // Recompute on resize (scroll already closes the menu).
+  useEffect(() => {
+    const onResize = () => setTick((t) => t + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Close on outside tap, Escape or scroll.
   useEffect(() => {
@@ -380,8 +434,9 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   }, [onClose]);
 
   const longOk = holdOptionAllowed(kind, 'otLong');
-  // Rows are >= 44px. Label and value share a baseline; the value column is tabular and right-aligned.
-  const opt = 'pay-hold-row flex min-h-11 w-full items-center gap-3 rounded-[20px] px-3 text-left text-sm font-medium transition duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45';
+
+  // Row look (44px min, 11/12 padding, r12, 15/22, selected tint, press) lives in glass-pay.css (.pay-hold-*).
+  const opt = 'pay-hold-row flex min-h-11 w-full items-center gap-3 text-left transition duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45';
 
   // Clock-out rows: weekdays (no end = shift ends 5:45 with no OT; each end is OT at 1.5x, no default)
   // or Sat/Sun (6:30 default at normal rate).
@@ -395,120 +450,134 @@ function HoldMenu({ menu, status, clockOut, otHours, onChoose, onClose }: {
   // A weekday shift is worked, or worked with OT; PH and off days carry no clock-out.
   const onShift = status === 'worked' || status === 'ot' || status === 'otLong';
   const noOtActive = onShift && clockOut === undefined;
+  const clockTone = onWeekday ? 'bg-accent-bg text-accent' : 'bg-sat-bg text-sat';
 
-  // Portaled to <body> (never inside the card, so its backdrop-filter samples the page) with a .40
-  // scrim beneath it. The scrim is decorative; outside taps are handled by the document listener.
+  const heldStyle = (geo ? {
+    top: geo.cell.top,
+    left: geo.cell.left,
+    width: geo.cell.width,
+    height: geo.cell.height,
+    ...(held.ink ? { '--ink': held.ink } : {}),
+  } : undefined) as CSSProperties | undefined;
+
+  const menuStyle = {
+    left: geo?.pos.left ?? 0,
+    top: geo?.pos.top ?? 0,
+    '--caret-x': `${geo?.pos.caretX ?? 0}px`,
+    transformOrigin: geo ? `${geo.pos.caretX}px ${geo.pos.flip ? 'bottom' : 'top'}` : undefined,
+  } as CSSProperties;
+
+  // Portaled to <body> (never inside the card, so nothing it sits in is filtered or animated), with a
+  // scrim beneath it (z 50). The held cell is re-drawn above the scrim (z 51, not interactive).
+  // The scrim is decorative; outside taps are handled by the document listener.
   return createPortal(
     <>
-    <div aria-hidden className="pay-hold-scrim" />
-    <div
-      ref={ref}
-      role="menu"
-      aria-label={`Options for ${formatDate(d)}`}
-      data-hold-menu
-      className={`pay-hold-menu ${pos ? 'anim-menu-in' : 'invisible'}`}
-      style={{
-        left: pos?.left ?? 0,
-        top: pos?.top ?? 0,
-        transformOrigin: pos ? `${pos.originX}px ${pos.above ? '100%' : '0%'}` : undefined,
-      }}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <div className="flex items-center justify-between px-2.5 pt-1 pb-1.5">
-        <span className="text-[11px] font-medium uppercase tracking-[0.06em] opacity-70">{shortDate(d)}</span>
-        <button type="button" onClick={onClose} aria-label="Close" className="grid size-11 place-items-center rounded-md opacity-70 hover:opacity-100">
-          <X size={14} strokeWidth={1.75} aria-hidden />
-        </button>
-      </div>
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={status === 'otLong'}
-        disabled={!longOk}
-        onClick={() => onChoose('otLong')}
-        className={`${opt} min-h-11 ${status === 'otLong' ? 'bg-accent-dark text-white' : 'text-slate-900 hover:bg-accent-bg'}`}
+      <div aria-hidden className="pay-hold-scrim" />
+      {heldStyle && (
+        <div aria-hidden className="pay-hold-cell" style={heldStyle}>
+          {held.day}
+          <span className="day-badge">{held.sub}</span>
+        </div>
+      )}
+      <div
+        ref={ref}
+        role="menu"
+        aria-label={`Options for ${formatDate(d)}`}
+        data-hold-menu
+        className={`pay-hold-menu ${geo ? 'anim-menu-in' : 'invisible'} ${geo?.pos.flip ? 'pay-hold-menu--flip' : ''}`}
+        style={menuStyle}
+        onContextMenu={(e) => e.preventDefault()}
       >
-        <span className={`flex size-7 items-center justify-center rounded-md ${status === 'otLong' ? 'bg-white/15' : 'bg-accent-bg text-accent'}`}><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
-        <span className="flex-1">
-          +{fmtHours(otHours.long)} hr OT
-          <span className={`block text-[11px] font-normal ${status === 'otLong' ? 'text-white/75' : 'text-slate-500'}`}>
-            {longOk ? (status === 'otLong' ? 'Active · tap to clear' : 'Worked + long OT') : 'Weekdays only'}
-          </span>
-        </span>
-        <span className="pay-hold-value tabular-nums">+{otHours.long.toFixed(2)}h</span>
-        {status === 'otLong' && <Check size={16} strokeWidth={2} aria-hidden />}
-      </button>
-      {onWeekday && (
+        <div className="flex items-center justify-between px-2 pt-1 pb-1.5">
+          <span className="pay-hold-title">{shortDate(d)}</span>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid size-11 place-items-center rounded-md opacity-70 hover:opacity-100">
+            <X size={14} strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
         <button
           type="button"
           role="menuitemradio"
-          aria-checked={noOtActive}
-          onClick={() => onChoose('noOt')}
-          className={`${opt} min-h-11 mt-1 ${noOtActive ? 'bg-accent-dark text-white' : 'text-slate-900 hover:bg-accent-bg'}`}
+          aria-checked={status === 'otLong'}
+          disabled={!longOk}
+          onClick={() => onChoose('otLong')}
+          className={opt}
         >
-          <span className={`flex size-7 items-center justify-center rounded-md ${noOtActive ? 'bg-white/15' : 'bg-accent-bg text-accent'}`}><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
+          <span className="flex size-7 items-center justify-center rounded-md bg-accent-bg text-accent"><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
           <span className="flex-1">
-            No OT · ends 5:45
-            <span className={`block text-[11px] font-normal ${noOtActive ? 'text-white/75' : 'text-slate-500'}`}>
-              {noOtActive ? 'Active' : 'Normal shift only'}
+            +{fmtHours(otHours.long)} hr OT
+            <span className="pay-hold-sub">
+              {longOk ? (status === 'otLong' ? 'Active · tap to clear' : 'Worked + long OT') : 'Weekdays only'}
             </span>
           </span>
-          {noOtActive && <Check size={16} strokeWidth={2} aria-hidden />}
+          <span className="pay-hold-value tabular-nums">+{otHours.long.toFixed(2)}h</span>
+          {status === 'otLong' && <Check size={16} strokeWidth={2} aria-hidden className="pay-hold-check" />}
         </button>
-      )}
-      {clockRows.map(({ end, extra }) => {
-        const active = onShift && (clockOut ?? defaultEnd) === end;
-        const tone = onWeekday
-          ? { on: 'bg-accent-dark text-white', off: 'text-slate-900 hover:bg-accent-bg', icon: 'bg-accent-bg text-accent' }
-          : { on: 'bg-sat text-white', off: 'text-slate-900 hover:bg-sat-bg', icon: 'bg-sat-bg text-sat' };
-        return (
+        {onWeekday && (
           <button
-            key={end}
             type="button"
             role="menuitemradio"
-            aria-checked={active}
-            onClick={() => onChoose(end)}
-            className={`${opt} min-h-11 mt-1 ${active ? tone.on : tone.off}`}
+            aria-checked={noOtActive}
+            onClick={() => onChoose('noOt')}
+            className={`${opt} mt-1`}
           >
-            <span className={`flex size-7 items-center justify-center rounded-md ${active ? 'bg-white/15' : tone.icon}`}><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
+            <span className="flex size-7 items-center justify-center rounded-md bg-accent-bg text-accent"><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
             <span className="flex-1">
-              {onWeekday ? `OT until ${CLOCK_OUT_LABEL[end]}` : `Clock out ${CLOCK_OUT_LABEL[end]}`}
-              <span className={`block text-[11px] font-normal ${active ? 'text-white/75' : 'text-slate-500'}`}>
-                {active ? 'Active' : `${end === defaultEnd ? 'Default · ' : ''}+${fmtHours(extra)} hr ${onWeekday ? 'at 1.5x' : 'at normal rate'}`}
-              </span>
+              No OT · ends 5:45
+              <span className="pay-hold-sub">{noOtActive ? 'Active' : 'Normal shift only'}</span>
             </span>
-            <span className="pay-hold-value tabular-nums">+{extra.toFixed(2)}h</span>
-            {active && <Check size={16} strokeWidth={2} aria-hidden />}
+            {noOtActive && <Check size={16} strokeWidth={2} aria-hidden className="pay-hold-check" />}
           </button>
-        );
-      })}
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={status === 'ph'}
-        onClick={() => onChoose('ph')}
-        className={`${opt} min-h-11 mt-1 ${status === 'ph' ? 'bg-ph-solid text-white' : 'text-slate-900 hover:bg-ph-bg'}`}
-      >
-        <span className={`flex size-7 items-center justify-center rounded-md ${status === 'ph' ? 'bg-white/15' : 'bg-ph-bg text-ph'}`}><Landmark size={16} strokeWidth={1.75} aria-hidden /></span>
-        <span className="flex-1">
-          Public holiday (2x)
-          <span className={`block text-[11px] font-normal ${status === 'ph' ? 'text-white/75' : 'text-slate-500'}`}>
-            {status === 'ph' ? 'Active · tap to clear' : 'Paid like a Sunday'}
-          </span>
-        </span>
-        {status === 'ph' && <Check size={16} strokeWidth={2} aria-hidden />}
-      </button>
-      {status && (
+        )}
+        {onWeekday && <div aria-hidden className="pay-hold-divider" />}
+        {clockRows.map(({ end, extra }) => {
+          const active = onShift && (clockOut ?? defaultEnd) === end;
+          return (
+            <button
+              key={end}
+              type="button"
+              role="menuitemradio"
+              aria-checked={active}
+              onClick={() => onChoose(end)}
+              className={`${opt} mt-1`}
+            >
+              <span className={`flex size-7 items-center justify-center rounded-md ${clockTone}`}><Clock size={16} strokeWidth={1.75} aria-hidden /></span>
+              <span className="flex-1">
+                {onWeekday ? `OT until ${CLOCK_OUT_LABEL[end]}` : `Clock out ${CLOCK_OUT_LABEL[end]}`}
+                <span className="pay-hold-sub">
+                  {active ? 'Active' : `${end === defaultEnd ? 'Default · ' : ''}+${fmtHours(extra)} hr ${onWeekday ? 'at 1.5x' : 'at normal rate'}`}
+                </span>
+              </span>
+              <span className="pay-hold-value tabular-nums">+{extra.toFixed(2)}h</span>
+              {active && <Check size={16} strokeWidth={2} aria-hidden className="pay-hold-check" />}
+            </button>
+          );
+        })}
         <button
           type="button"
-          role="menuitem"
-          onClick={() => onChoose('clear')}
-          className="mt-1 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          role="menuitemradio"
+          aria-checked={status === 'ph'}
+          onClick={() => onChoose('ph')}
+          className={`${opt} mt-1`}
         >
-          <Eraser size={13} strokeWidth={1.75} aria-hidden /> Clear day
+          <span className="flex size-7 items-center justify-center rounded-md bg-ph-bg text-ph"><Landmark size={16} strokeWidth={1.75} aria-hidden /></span>
+          <span className="flex-1">
+            Public holiday (2x)
+            <span className="pay-hold-sub">{status === 'ph' ? 'Active · tap to clear' : 'Paid like a Sunday'}</span>
+          </span>
+          {status === 'ph' && <Check size={16} strokeWidth={2} aria-hidden className="pay-hold-check" />}
         </button>
-      )}
-    </div>
+        {status && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => onChoose('clear')}
+            className="mt-1 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          >
+            <Eraser size={13} strokeWidth={1.75} aria-hidden /> Clear day
+          </button>
+        )}
+        {onWeekday && <p className="pay-hold-foot">Weekday OT paid at 1.5×</p>}
+      </div>
     </>,
     document.body,
   );
