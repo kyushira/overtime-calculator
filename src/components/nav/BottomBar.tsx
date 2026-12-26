@@ -1,8 +1,8 @@
 'use client';
 
-import { TabBar, type TabBarItem } from 'glisse';
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
+import type { CSSProperties } from 'react';
 import type { Tab } from '../../hooks/useTab';
 
 export interface BarItem {
@@ -12,32 +12,38 @@ export interface BarItem {
 }
 
 /**
- * Mobile / tablet floating tab bar for Pay mode, drawn with Glisse's liquid-glass TabBar.
- * Same four tabs, labels and icons as before. The selected tab is `active` (from navModel),
- * not the pathname. Each tab is a link to its hash (/pay#id), so navigation stays client-side;
- * `onSelect` drives the tab state.
+ * Mobile / tablet fixed tab bar for Pay mode (v6 spec section 3). Plain CSS: the `.tabbar` capsule
+ * (blur 24px, z 40) lives in glass-pay.css. Same items, labels, icons and hashes as before; each
+ * tab is a Link to /pay#id, so navigation stays client-side. The selected tab is `active` (from
+ * navModel), set as aria-current="page". `onSelect` drives the tab state.
  */
 export function BottomBar({ items, active, onSelect }: {
   items: BarItem[];
   active: Tab | null;
   onSelect: (id: Tab) => void;
 }) {
-  const tabs: TabBarItem[] = items.map((t) => {
-    const Icon = t.icon;
-    return {
-      value: t.id,
-      label: t.label,
-      icon: <Icon strokeWidth={1.5} aria-hidden />,
-      href: `/pay#${t.id}`,
-    };
-  });
-
   return (
     <nav
       aria-label="Pay quick nav"
-      className="fixed inset-x-[14px] bottom-[calc(env(safe-area-inset-bottom)+8px)] z-30 lg:hidden"
+      className="tabbar lg:hidden"
+      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } as CSSProperties}
     >
-      <TabBar items={tabs} value={active} onValueChange={(v) => onSelect(v as Tab)} link={Link} />
+      {items.map((t) => {
+        const Icon = t.icon;
+        const current = t.id === active;
+        return (
+          <Link
+            key={t.id}
+            href={`/pay#${t.id}`}
+            aria-current={current ? 'page' : undefined}
+            className="tabbar-item"
+            onClick={() => onSelect(t.id)}
+          >
+            <Icon strokeWidth={1.5} aria-hidden size={20} />
+            <span>{t.label}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }

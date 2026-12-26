@@ -18,7 +18,7 @@ function systemPrefersDark(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches;
 }
 
-/** Keep <html> class, data-theme (Glisse), colour-scheme and theme-color meta in step with the resolved theme. */
+/** Keep <html> class, data-theme, colour-scheme and theme-color meta in step with the resolved theme. */
 function applyTheme(resolved: ResolvedTheme) {
   const root = document.documentElement;
   const attrs = rootThemeAttrs(resolved);

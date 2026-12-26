@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 };
 
 // Theme before first paint: reads the saved preference ('auto' | 'light' | 'dark')
-// and sets .dark and data-theme (Glisse reads data-theme) on <html>. Same rules as
+// and sets .dark and data-theme on <html>. Same rules as
 // src/utils/theme.ts and src/hooks/useTheme.ts; keep them in sync.
 // Runs inline in <head>, so it may run before Next emits meta[name="theme-color"];
 // the `if (meta)` guard makes that safe.
