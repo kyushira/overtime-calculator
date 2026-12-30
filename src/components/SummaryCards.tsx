@@ -1,6 +1,7 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useState, type CSSProperties } from 'react';
 import { prefersReducedMotion } from '../hooks/useMotion';
 import type { PayResult } from '../types/payroll';
+import type { EarnedSoFar } from '../utils/earned';
 import { money } from '../utils/format';
 
 interface Tile {
@@ -45,14 +46,33 @@ function TileValue({ label, value, negative, hidden, hero }: { label: string; va
   );
 }
 
+/** Under "Earned so far": the full-cycle net, or a short note once the two are the same. */
+function FullTotal({ earned, net, hidden }: { earned: EarnedSoFar; net: number; hidden: boolean }) {
+  const { marked, upcoming } = earned;
+  if (upcoming === 0) {
+    return <p className="mt-1 text-[12px] leading-4 text-slate-500">{marked ? 'All marked shifts are finished' : 'No shifts marked yet'}</p>;
+  }
+  return (
+    <div className="mt-2 border-t border-slate-200 pt-2">
+      <div className="text-[12px] font-medium text-slate-500">If you work all marked shifts</div>
+      <TileValue label="If you work all marked shifts" value={net} hidden={hidden} />
+      <p className="text-[12px] leading-4 text-slate-500">{upcoming} {upcoming === 1 ? 'shift' : 'shifts'} still to come</p>
+    </div>
+  );
+}
+
 /**
  * Headline KPI tiles, pinned at the top of every tab. Tinted fills, no border:
  * gross blue, CPF lavender, other deductions peach, net (hero) mint.
  * 2×2 on phones and tablets, 4 across on desktop. When `compact` (page scrolled),
  * collapses to one slim row: payout period, net and (wider screens) gross.
  */
-export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
+export function SummaryCards({ result, hidden, compact = false, periodLabel, netLabel = 'Net', earned = null }: {
   result: PayResult;
+  /** Names the full-cycle net in the compact row, so it can't be read as "Earned so far". */
+  netLabel?: string;
+  /** "Pick dates" on the Calculator: the hero leads with this and the full total sits under it. */
+  earned?: EarnedSoFar | null;
   hidden: boolean;
   compact?: boolean;
   /** "November 2026", or null when the payout month isn't valid. */
@@ -67,7 +87,7 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
         <span className="min-w-0 truncate text-[13px] font-semibold text-slate-900">{periodLabel ?? 'Pay period'}</span>
         <dl className="flex shrink-0 items-baseline gap-3 tabular-nums">
           <div className="flex items-baseline gap-1.5">
-            <dt className="text-[11px] font-medium text-slate-500">Net</dt>
+            <dt className="text-[11px] font-medium text-slate-500">{netLabel}</dt>
             <dd className="text-sm font-bold text-slate-900">{hidden ? MASK : money(result.net)}</dd>
           </div>
           <div className="hidden items-baseline gap-1.5 sm:flex">
@@ -82,7 +102,7 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
   // v6 summary tiles (spec §4): card recipe + 12% hue wash; the VALUE carries the bright hue.
   // Net is the hero: full width on top. Order and amounts are otherwise unchanged.
   const tiles: Tile[] = [
-    { key: 'net', label: 'Net pay', value: result.net, sub: 'take-home', fill: 'glass wash hue-net', hero: true },
+    { key: 'net', label: earned ? 'Earned so far' : 'Net pay', value: earned ? earned.result.net : result.net, sub: earned ? 'take-home from finished shifts' : 'take-home', fill: 'glass wash hue-net', hero: true },
     { key: 'gross', label: 'Gross pay', value: result.gross, sub: `OT ${money(ot)}`, subMoney: true, fill: 'glass wash hue-gross' },
     { key: 'cpf', label: `CPF ${+(result.cpfRate * 100).toFixed(2)}%`, value: result.cpf, negative: true, sub: 'of gross, rounded down', fill: 'glass wash hue-cpf' },
     { key: 'other', label: 'Other deductions', value: otherDeductions, negative: true, sub: `${result.otherDeductions.length} item(s)`, fill: 'glass wash hue-deduct' },
@@ -97,8 +117,12 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
       </div>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {tiles.map((t, i) => (
+          <Fragment key={t.key}>
+          {/* While shifts are still to come, say which total the tiles below belong to. */}
+          {i === 1 && earned && earned.upcoming > 0 && (
+            <p className="col-span-2 mt-1 text-[12px] font-medium text-slate-500 lg:col-span-4">Below: if you work all marked shifts</p>
+          )}
           <div
-            key={t.key}
             style={{ '--i': i } as CSSProperties}
             className={`anim-fade-up pay-tile relative min-w-0 overflow-hidden ${t.hero ? 'col-span-2 lg:col-span-4' : t.key === 'other' ? 'col-span-2 lg:col-span-1' : ''} ${t.fill}`}
           >
@@ -108,8 +132,10 @@ export function SummaryCards({ result, hidden, compact = false, periodLabel }: {
               <div className="mt-1.5 hidden text-[12px] leading-4 text-slate-500 sm:block">
                 <span>{hidden && t.subMoney ? 'OT ••••' : t.sub}</span>
               </div>
+              {t.hero && earned && <FullTotal earned={earned} net={result.net} hidden={hidden} />}
             </div>
           </div>
+          </Fragment>
         ))}
       </div>
     </div>

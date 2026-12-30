@@ -1,6 +1,6 @@
 import { Calculator, Car, CalendarRange, ChevronLeft, ReceiptText, Settings, Target, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Breakdown } from './components/Breakdown';
 import { CarCalculator } from './components/CarCalculator';
 import { CycleInfo } from './components/CycleInfo';
@@ -20,6 +20,7 @@ import { HOME_MODULES } from './home/modules';
 import { useCompactOnScroll } from './hooks/useCompactOnScroll';
 import { useHidePay } from './hooks/useHidePay';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { useNow } from './hooks/useNow';
 import { usePayrollForm } from './hooks/usePayrollForm';
 import { type Tab, useTab } from './hooks/useTab';
 import { useTheme } from './hooks/useTheme';
@@ -27,6 +28,7 @@ import './styles/glass-pay.css';
 import type { FormState } from './types/form';
 import type { OtQuantities, PayrollConfig } from './types/payroll';
 import { DEFAULT_CONFIG } from './utils/defaults';
+import { earnedSoFar } from './utils/earned';
 import { formatPeriodLabel } from './utils/format';
 import { initialForm } from './utils/initialForm';
 import { migrateConfig, migrateForm } from './utils/migrate';
@@ -79,6 +81,10 @@ export default function App({ module }: { module: Mode }) {
   const calc = usePayrollForm(form, config);
   const { quantities, normalShifts, publicHolidayShifts, fromCalendar, cycle, errors, warnings, result } = calc;
   const periodLabel = cycle ? formatPeriodLabel(cycle.year, cycle.month) : null;
+  const now = useNow();
+  // Null in "Enter totals": there are no dates, so only the month total is shown.
+  const earned = useMemo(() => earnedSoFar(form, config, now), [form, config, now]);
+  const netLabel = fromCalendar ? 'All marked shifts' : 'Net';
 
   const tabIdx = TAB_ITEMS.findIndex((t) => t.id === tab);
   const current = TAB_ITEMS[tabIdx];
@@ -227,7 +233,7 @@ export default function App({ module }: { module: Mode }) {
         {summary === 'full' && (
           <section aria-label="Pay summary" className="sticky top-0 z-20 pay-sticky">
             <div className={`mx-auto max-w-6xl px-3 transition-[padding] duration-200 sm:px-6 ${compact ? 'py-1.5' : 'py-2 sm:py-4'}`}>
-              <SummaryCards result={result} hidden={hidePay} compact={compact} periodLabel={periodLabel} />
+              <SummaryCards result={result} hidden={hidePay} compact={compact} periodLabel={periodLabel} netLabel={netLabel} earned={earned} />
             </div>
           </section>
         )}
@@ -238,6 +244,7 @@ export default function App({ module }: { module: Mode }) {
                 result={result}
                 hidden={hidePay}
                 periodLabel={periodLabel}
+                netLabel={netLabel}
                 expanded={summaryOpen}
                 onToggle={() => setSummaryOpen((o) => !o)}
               />

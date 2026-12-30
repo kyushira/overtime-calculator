@@ -16,11 +16,13 @@ npm run build
 | `src/types/payroll.ts` | Domain types (rules, CPF, inputs, results, calendar entries) |
 | `src/utils/defaults.ts` | **Factory pay rules — edit here when rules change** |
 | `src/utils/payroll.ts` | Rates, CPF, gross/net calculation, target-mode solver |
+| `src/utils/earned.ts` | Which shifts have finished, and pay earned so far |
 | `src/utils/cycle.ts` | Salary / OT / payday cycle dates |
 | `src/utils/dayLog.ts` | Pick-dates calendar: tap / hold states, quick buttons, totals, old-entry migration |
 | `src/utils/validation.ts` | Input parsing & error messages |
 | `src/utils/migrate.ts` | Upgrades settings saved by older versions |
 | `src/hooks/usePayrollForm.ts` | Raw form strings → validated input → result (live) |
+| `src/hooks/useNow.ts` | Current time, refreshed each minute and on return to the app |
 | `src/hooks/useTab.ts` | Active tab (URL hash + localStorage) |
 | `src/hooks/useMotion.ts` | Number tween + tap "pop" (respects reduced motion) |
 | `src/components/` | UI only (no payroll maths) |
@@ -73,6 +75,18 @@ calendar totals into the typed fields (which include "Public holiday shifts").
 Old saved calendars are migrated: entries without a status (weekday = OT hours) and `ot` entries with free
 hours map to whichever OT state (1h / 1.25h) is closest; weekend entries become worked.
 
+## Earned so far
+
+On the Calculator tab in Pick dates mode the big number is **Earned so far**: take-home pay from the full
+monthly basic and transport allowance, plus only the shifts that have **finished**, less CPF and deductions.
+Below it, **If you work all marked shifts** is the full-cycle net, with the number of shifts still to come.
+The gross, CPF and deduction tiles, other tabs, Home and Budgeting use the full-cycle total. Enter totals
+mode has no dates, so it shows only the month total.
+
+A shift starts 8:00 PM on its date and is finished the next morning at 5:45 AM plus its paid extra hours
+(finish time, +1h / +1¼h from Settings, or 6:30 on Sat / Sun), in the device's local time.
+Logic: `src/utils/earned.ts`.
+
 ## Target mode
 
 Finds the minimum OT (Sundays → Saturdays → weekday OT) to reach a net goal. The base is fixed from Settings
@@ -83,5 +97,5 @@ Saturday or Sunday also earns one shift allowance; weekday OT hours do not.
 
 ## Layout
 
-Summary tiles (gross, CPF, other deductions, net) stay pinned at the top. Tabs: Calculator, Breakdown, Target,
+Summary tiles (net or earned so far, gross, CPF, other deductions) stay pinned at the top. Tabs: Calculator, Breakdown, Target,
 Settings. Bottom tab bar on phones, left sidebar on desktop (≥1024px).

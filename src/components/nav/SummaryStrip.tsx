@@ -8,8 +8,9 @@ const MASK = 'S$ ••••';
  * One-line summary for tabs other than Calculator: "November 2026 · Net S$2,734.00".
  * Tapping expands the full 2×2 grid (rendered by the parent). aria-expanded carries the state.
  */
-export function SummaryStrip({ result, hidden, periodLabel, expanded, onToggle }: {
+export function SummaryStrip({ result, hidden, periodLabel, netLabel = 'Net', expanded, onToggle }: {
   result: PayResult;
+  netLabel?: string;
   hidden: boolean;
   periodLabel: string | null;
   expanded: boolean;
@@ -24,7 +25,7 @@ export function SummaryStrip({ result, hidden, periodLabel, expanded, onToggle }
     >
       <span className="min-w-0 truncate text-[13px] text-slate-900 tabular-nums">
         <span className="font-semibold">{periodLabel ?? 'Pay period'}</span>
-        <span className="text-slate-500"> · Net </span>
+        <span className="text-slate-500"> · {netLabel} </span>
         <span className="font-bold">{hidden ? MASK : money(result.net)}</span>
       </span>
       <ChevronDown
