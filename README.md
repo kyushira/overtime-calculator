@@ -79,8 +79,8 @@ hours map to whichever OT state (1h / 1.25h) is closest; weekend entries become 
 
 On the Calculator tab in Pick dates mode the big number is **Earned so far**: take-home pay from the full
 monthly basic and transport allowance, plus only the shifts that have **finished**, less CPF and deductions.
-Below it, **If you work all marked shifts** is the full-cycle net, with the number of shifts still to come.
-The gross, CPF and deduction tiles, other tabs, Home and Budgeting use the full-cycle total. Enter totals
+Below it, **All marked shifts** is the full-cycle net, with the number of shifts still to come.
+The gross, CPF and other-deduction figures (labelled **If all worked** until then), other tabs, Home and Budgeting use the full-cycle total. Enter totals
 mode has no dates, so it shows only the month total.
 
 A shift starts 8:00 PM on its date and is finished the next morning at 5:45 AM plus its paid extra hours
@@ -97,6 +97,6 @@ Saturday or Sunday also earns one shift allowance; weekday OT hours do not.
 
 ## Layout
 
-Summary tiles (net or earned so far, gross, CPF, other deductions) sit at the top of the Calculator and scroll with
-the page; once they are out of view a slim bar is fixed at the top. Other pay tabs pin a one-line strip.
+A summary card (net or earned so far, then gross, CPF, other deductions) sits at the top of the Calculator and
+scrolls with the page; once it is out of view a slim bar is fixed at the top. Other pay tabs pin a one-line strip.
 Tabs: Calculator, Breakdown, Target, Settings. Bottom tab bar on phones, left sidebar on desktop (≥1024px).

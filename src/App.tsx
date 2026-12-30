@@ -229,13 +229,13 @@ export default function App({ module }: { module: Mode }) {
           </div>
         </header>
 
-        {/* Summary. Calculator: full grid in the page flow, then a fixed slim bar once it has scrolled away.
+        {/* Summary. Calculator: summary card in the page flow, then a fixed slim bar once it has scrolled away.
             Breakdown/Target/Months: pinned one-line strip. Settings/Car: none. */}
         {/* A labelled region, so the figures sit inside a landmark (axe: region). */}
         {summary === 'full' && (
           <>
             <section ref={fullSummary.ref} aria-label="Pay summary" className="pay-sticky">
-              <div className="mx-auto max-w-6xl px-3 py-2 sm:px-6 sm:py-4">
+              <div className="mx-auto max-w-6xl px-3 py-2 sm:px-6 sm:py-3">
                 <SummaryCards result={result} hidden={hidePay} periodLabel={periodLabel} netLabel={netLabel} earned={earned} />
               </div>
             </section>

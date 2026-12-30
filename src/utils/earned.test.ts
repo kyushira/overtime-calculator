@@ -118,23 +118,41 @@ describe('summary display', () => {
       earned: now && earnedSoFar(form(entries), cfg, now),
     }));
 
-  it('leads with earned, then the full total and shifts still to come', () => {
+  it('shifts still to come: earned leads, then the full total, and the row is marked', () => {
     const html = cards(false, at(2026, 9, 17, 12, 0));
-    expect(html.indexOf('Earned so far')).toBeLessThan(html.indexOf('If you work all marked shifts'));
-    expect(html).toContain('1 shift still to come');
-    expect(html).toContain('Below: if you work all marked shifts');
+    expect(html.indexOf('Earned so far')).toBeLessThan(html.indexOf('All marked shifts'));
+    expect(html).toContain('aria-label="All marked shifts S$');
+    expect(html).toContain('1 to come');
+    expect(html).toContain('If all worked');
+    for (const label of ['>Gross<', '>CPF<', '>Other<', 'October 2026']) expect(html).toContain(label);
   });
 
   it('shows one number once everything is finished', () => {
     const html = cards(false, at(2027, 1, 1, 12, 0));
     expect(html).toContain('All marked shifts are finished');
-    expect(html).not.toContain('If you work all marked shifts');
-    expect(html).not.toContain('still to come');
+    expect(html).not.toContain('aria-label="All marked shifts');
+    expect(html).not.toContain('to come');
+    expect(html).not.toContain('If all worked');
   });
 
-  it('without dates there is no "Earned so far"', () => {
-    expect(cards(false, null)).toContain('Net pay');
-    expect(cards(false, null)).not.toContain('Earned so far');
+  it('says so when no shifts are marked', () => {
+    const html = renderToStaticMarkup(createElement(SummaryCards, {
+      result, hidden: false, periodLabel: 'October 2026', earned: earnedSoFar(form([]), cfg, new Date()),
+    }));
+    expect(html).toContain('No shifts marked yet');
+    expect(html).not.toContain('If all worked');
+  });
+
+  it('without dates there is only the month total', () => {
+    const html = cards(false, null);
+    expect(html).toContain('aria-label="Net pay S$');
+    expect(html).not.toContain('Earned so far');
+    expect(html).not.toContain('All marked shifts');
+    expect(html).not.toContain('If all worked');
+  });
+
+  it('writes deductions with a minus sign', () => {
+    expect(cards(false, null)).toContain('−S$');
   });
 
   it('masks every amount, accessible labels included', () => {
@@ -144,7 +162,7 @@ describe('summary display', () => {
     }));
     for (const html of [cards(true, now), cards(true, now, true), strip]) expect(html).not.toMatch(/\$\s?\d/);
     expect(cards(true, now)).toContain('aria-label="Earned so far hidden"');
-    expect(cards(true, now)).toContain('aria-label="If you work all marked shifts hidden"');
+    expect(cards(true, now)).toContain('aria-label="All marked shifts hidden"');
   });
 
   it('labels the collapsed number as the full total', () => {

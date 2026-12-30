@@ -10,15 +10,6 @@
   animation-fill-mode: backwards;
 }
 
-/* Summary tile (spec 4): card recipe, r20, padding 12, tint wash behind the value. No glow, no border colour. */
-.pay-tile {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
-  padding: var(--pad-tile);
-  border-radius: var(--r-card);
-}
-
 /* Summary band and pinned bars: solid surface, no blur (spec 4.1). Keeps the card recipe. */
 .pay-sticky {
   background: var(--surface-solid);
@@ -303,9 +294,6 @@
   }
   .pay-hold-menu::before {
     background: var(--surface-solid);
-  }
-  .pay-screen .pay-tile {
-    background: linear-gradient(var(--wash), var(--wash)), var(--surface-solid);
   }
   .pay-screen .day-cell:is(.day-worked, .day-ot-wk, .day-ot-sat, .day-ot-sun, .day-ot-ph) {
     background: linear-gradient(var(--cell), var(--cell)), var(--surface-solid);
