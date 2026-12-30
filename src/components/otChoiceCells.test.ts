@@ -31,6 +31,18 @@ describe('day cells show the choice being paid', () => {
     expect(c).not.toContain('+1h');
   });
 
+  it('a worked day, a worked day with a finish time and an off day look different', () => {
+    const html = render([
+      { id: 'a', date: '2026-09-15', status: 'worked' },
+      { id: 'b', date: '2026-09-16', status: 'worked', normalEnd: '0700' },
+    ]);
+    const classes = (iso: string) => cell(html, iso).match(/class="(day-cell[^"]*)"/)![1];
+    expect(classes('2026-09-15')).toContain('day-worked');
+    expect(classes('2026-09-16')).toContain('day-ot-wk');
+    expect(classes('2026-09-16')).not.toContain('day-worked');
+    expect(classes('2026-09-17')).not.toMatch(/day-worked|day-ot-/);
+  });
+
   it('a public holiday shows its finish time only when it has one', () => {
     const html = render([
       { id: 'a', date: '2026-09-15', status: 'ph', phEnd: '0700' },

@@ -45,13 +45,15 @@ const MOVE_TOLERANCE = 10;
 
 /** Colour per calendar state. Shared by the day buttons and the legend. */
 // v6 calendar (spec section 4): OT cells are a 16% wash of the meaning-map hue (weekday indigo,
-// Saturday amber, Sunday + PH pink). Wash, ink and surface live in glass-pay.css (.day-ot-*).
-function dayStyle(kind: DayKind, status: DayStatus | undefined) {
+// Saturday amber, Sunday + PH pink; a plain worked weekday is green). Wash, ink and surface live in
+// glass-pay.css (.day-worked, .day-ot-*).
+function dayStyle(kind: DayKind, status: DayStatus | undefined, end?: ClockOut) {
   if (!status) return kind === 'weekday' ? 'text-slate-700 ring-1 ring-slate-200 hover:ring-slate-300' : 'text-slate-400 ring-1 ring-slate-200 hover:ring-slate-300';
   if (status === 'ph' || kind === 'sunday') return 'day-ot-sun';
   if (kind === 'saturday') return 'day-ot-sat';
-  if (status === 'ot' || status === 'otLong') return 'day-ot-wk';
-  return 'bg-good-bg text-good ring-1 ring-good/35';
+  // A weekday finish time is paid OT, so it looks like +1h.
+  if (status === 'ot' || status === 'otLong' || end) return 'day-ot-wk';
+  return 'day-worked';
 }
 
 /** 1 → "1", 1.25 → "1¼", 1.5 → "1½", 0.75 → "¾". */
@@ -107,13 +109,13 @@ function badgeText(kind: DayKind, status: DayStatus | undefined, end: ClockOut |
     : month ?? '\u00a0';
 }
 
-/** Badge ink of a worked day, matching the .day-ot-* washes in glass-pay.css (none for off days). */
-function badgeInk(kind: DayKind, status: DayStatus | undefined): string | undefined {
+/** Badge ink of a worked day, matching the washes in glass-pay.css (none for off days). */
+function badgeInk(kind: DayKind, status: DayStatus | undefined, end?: ClockOut): string | undefined {
   if (!status) return undefined;
   if (status === 'ph' || kind === 'sunday') return 'var(--c-sun)';
   if (kind === 'saturday') return 'var(--c-sat)';
-  if (status === 'ot' || status === 'otLong') return 'var(--c-weekday)';
-  return undefined;
+  if (status === 'ot' || status === 'otLong' || end) return 'var(--c-weekday)';
+  return 'var(--good)';
 }
 
 /** The day whose hold menu is open. Its rects are read from the DOM when the menu opens. */
@@ -210,15 +212,15 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
   const chip = 'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition duration-150 ease-out active:scale-[0.96]';
   const ic = { size: 14, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
-  // Each chip gets an 8px dot in its type hue (spec 4 Legend). Off and Worked have no OT hue: neutral dot.
-  const legend: { cls: string; label: string; dot: string; mark?: string }[] = [
-    { cls: dayStyle('weekday', undefined), label: 'Off', dot: 'var(--text-3)' },
-    { cls: dayStyle('weekday', 'worked'), label: 'Worked', dot: 'var(--text-3)' },
-    { cls: dayStyle('weekday', 'ot'), label: `+${fmtHours(otHours.short)}h OT`, dot: 'var(--c-weekday)' },
-    { cls: dayStyle('weekday', 'otLong'), label: `+${fmtHours(otHours.long)}h OT`, dot: 'var(--c-weekday)' },
-    { cls: dayStyle('saturday', 'worked'), label: 'Sat', dot: 'var(--c-sat)' },
-    { cls: dayStyle('sunday', 'worked'), label: 'Sun', dot: 'var(--c-sun)' },
-    { cls: dayStyle('weekday', 'ph'), label: 'Public holiday', dot: 'var(--c-ph)', mark: 'PH' },
+  // Each swatch uses the same class as its day cells, so the colours can't drift apart.
+  const legend: { cls: string; label: string; mark?: string }[] = [
+    { cls: dayStyle('weekday', undefined), label: 'Off' },
+    { cls: dayStyle('weekday', 'worked'), label: 'Worked' },
+    { cls: dayStyle('weekday', 'ot'), label: `+${fmtHours(otHours.short)}h OT` },
+    { cls: dayStyle('weekday', 'otLong'), label: `+${fmtHours(otHours.long)}h OT` },
+    { cls: dayStyle('saturday', 'worked'), label: 'Sat' },
+    { cls: dayStyle('sunday', 'worked'), label: 'Sun' },
+    { cls: dayStyle('weekday', 'ph'), label: 'Public holiday', mark: 'PH' },
   ];
 
   return (
@@ -230,8 +232,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
       <ul className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-slate-600" aria-label="Calendar legend">
         {legend.map((l) => (
           <li key={l.label} className="pay-legend-item flex items-center gap-1.5">
-            <span aria-hidden className="pay-legend-dot" style={{ background: l.dot }} />
-            <span className={`inline-flex size-3.5 items-center justify-center rounded-[4px] text-[6px] font-bold ${l.cls}`} aria-hidden>{l.mark}</span>
+            <span className={`inline-flex size-3.5 items-center justify-center rounded-[4px] text-[6px] font-bold day-swatch ${l.cls}`} aria-hidden>{l.mark}</span>
             {l.label}
           </li>
         ))}
@@ -285,7 +286,7 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
                   onChange(tapDay(entries, iso));
                 }}
                 style={{ WebkitTouchCallout: 'none', touchAction: 'manipulation' }}
-                className={`day-cell relative min-h-11 min-w-0 select-none rounded-lg py-1 text-sm font-semibold leading-tight transition-[background-color,color,box-shadow] duration-200 ease-out [-webkit-user-select:none] ${dayStyle(kind, status)} ${isOpen ? 'z-10' : ''}`}
+                className={`day-cell relative min-h-11 min-w-0 select-none rounded-lg py-1 text-sm font-semibold leading-tight transition-[background-color,color,box-shadow] duration-200 ease-out [-webkit-user-select:none] ${dayStyle(kind, status, end)} ${isOpen ? 'z-10' : ''}`}
               >
                 {d.getDate()}
                 <span className={`day-badge block whitespace-nowrap text-[11px] font-semibold leading-none ${status === 'ph' ? (end ? 'day-badge--tight' : 'tracking-wide') : ''}`}>{sub}</span>
@@ -345,7 +346,8 @@ export function OtLog({ cycle, entries, onChange, otHours, totals, shiftAllowanc
         const held: HeldCell = {
           day: md.getDate(),
           sub: badgeText(mKind, mStatus, mEnd, otHours, mShowMonth ? md.toLocaleString('en', { month: 'short' }) : undefined),
-          ink: badgeInk(mKind, mStatus),
+          cls: mStatus ? dayStyle(mKind, mStatus, mEnd) : '',
+          ink: badgeInk(mKind, mStatus, mEnd),
           tight: mStatus === 'ph' && mEnd !== undefined,
         };
         return (
@@ -373,6 +375,8 @@ interface HeldCell {
   day: number;
   sub: string;
   ink?: string;
+  /** The grid cell's colour class ('' for an off day). */
+  cls: string;
   /** Long badge ("PH 7:00"), drawn smaller. */
   tight?: boolean;
 }
@@ -483,7 +487,7 @@ function HoldMenu({ menu, held, status, clockOut, otHours, onChoose, onClose }: 
     <>
       <div aria-hidden className="pay-hold-scrim" />
       {heldStyle && (
-        <div aria-hidden className="pay-hold-cell" style={heldStyle}>
+        <div aria-hidden className={`pay-hold-cell ${held.cls}`} style={heldStyle}>
           {held.day}
           <span className={`day-badge whitespace-nowrap ${held.tight ? 'day-badge--tight' : ''}`}>{held.sub}</span>
         </div>

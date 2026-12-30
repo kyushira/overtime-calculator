@@ -39,7 +39,7 @@
   --text-3: #7e8696;
 
   /* v6 palette: bright value + tint (12% tile wash, 16% calendar cell wash) */
-  --green:  #30d158; --tint-green:  rgba(48,209,88,0.12);
+  --green:  #30d158; --tint-green:  rgba(48,209,88,0.12); --cell-green:  rgba(48,209,88,0.16);
   --blue:   #4aa8ff; --tint-blue:   rgba(74,168,255,0.12);
   --indigo: #b9b1ff; --tint-indigo: rgba(185,177,255,0.12); --cell-indigo: rgba(185,177,255,0.16);
   --pink:   #ff9ab8; --tint-pink:   rgba(255,154,184,0.12); --cell-pink:   rgba(255,154,184,0.16);
@@ -78,7 +78,7 @@
   --text-2: #4b5563;
   --text-3: #6b7280;
 
-  --green:  #197e49; --tint-green:  rgba(48,209,88,0.12);
+  --green:  #197e49; --tint-green:  rgba(48,209,88,0.12); --cell-green:  rgba(48,209,88,0.16);
   --blue:   #1d6fd6; --tint-blue:   rgba(74,168,255,0.12);
   --indigo: #4a3cc4; --tint-indigo: rgba(91,75,214,0.12); --cell-indigo: rgba(91,75,214,0.16);
   --pink:   #b8336a; --tint-pink:   rgba(255,154,184,0.12); --cell-pink:   rgba(255,154,184,0.16);
