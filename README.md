@@ -36,6 +36,7 @@ Everything is **hours × hourly rate × multiplier**:
 | Saturday shift | 8.75 h × hourly × 1.5 = 206.51 |
 | Sunday / rest day | 8.75 h × hourly × 2 = 275.35 |
 | Public holiday worked | same as Sunday: 275.35, on its own "Public holiday 2x" line |
+| Public holiday finish time (optional) | hrs × hourly × 1 (6:30 = 0.75 h, 7:00 = 1.25 h, 7:30 = 1.75 h), on its own "Public holiday extension" line |
 | Shift allowance | $15 × (normal + Saturday + Sunday + public-holiday shifts) |
 | CPF | floor(20% × gross) |
 | Net | gross − CPF − MBF 5.00 − Mendaki 5.00 |
@@ -57,8 +58,10 @@ The calendar is the OT cycle (14th of the previous month → 13th of the payout 
 
 **Hold menu** (opens above the day; closes on an outside tap, Escape, scroll or the × button):
 
+- **One OT choice per weekday.** A weekday has either +1h / +1¼h OT or an **OT until** finish time (6:30, 6:45, 7:00, 7:30, 8:00, paid at 1.5x), never both. The latest choice wins; **No OT** clears both. Saved days that held both keep the finish time.
 - **+1¼ hr OT** (long OT = Settings "OT hours (long)", default 1.25). Weekdays only; disabled on Sat/Sun. Toggles the day to worked + long OT hours, counted as 1 normal shift.
 - **Public holiday (2x)**. Toggles "public holiday worked" (blue, "PH") on any day. Counts as 1 public-holiday shift, paid like a Sunday, not as a normal shift.
+- **Public holiday finish time.** On a PH day the menu offers 6:30, 7:00 or 7:30 AM, or no extra hours (ends 5:45 AM, the default). Extra hours are paid at the normal rate and count towards OT hours. Pick dates mode only; Enter totals and Target never add them.
 - **Clear day**. Shown only when the day already has a state.
 
 Tapping a day in the PH or long-OT state clears it to off. Choosing the option a day already has also clears it. In Pick dates mode "Normal shifts worked" is locked and auto-counted. Quick buttons:

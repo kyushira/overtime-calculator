@@ -85,6 +85,11 @@ export interface PayInput extends OtQuantities {
    * Omit to derive 1 h per normal shift (6:45 AM clock-out).
    */
   normalExtensionHours?: number;
+  /**
+   * Extra hours on worked public holidays (time past 5:45 AM), paid at normal rate.
+   * Omit for none (the shift ends 5:45 AM).
+   */
+  publicHolidayExtensionHours?: number;
   /** All non-CPF deductions applied this month. */
   deductions: Deduction[];
 }
@@ -146,7 +151,7 @@ export interface PayCycle {
  */
 export type DayStatus = 'worked' | 'ot' | 'otLong' | 'ph';
 
-/** Saturday / Sunday clock-out time. Extra time past 5:45 AM is paid at normal rate. */
+/** Saturday / Sunday / public-holiday clock-out time. Extra time past 5:45 AM is paid at normal rate. */
 export type SaturdayEnd = '0630' | '0700' | '0730';
 
 /**
@@ -165,7 +170,12 @@ export interface OtEntry {
   saturdayEnd?: SaturdayEnd;
   /** Worked Sundays only. Omitted means 6:30 AM. */
   sundayEnd?: SaturdayEnd;
-  /** Worked weekdays only. Omitted means the shift ends 5:45 AM with no OT. */
+  /** Public holidays only (status 'ph'). Omitted means the shift ends 5:45 AM with no extra hours. */
+  phEnd?: SaturdayEnd;
+  /**
+   * Worked weekdays only. Omitted means the shift ends 5:45 AM with no OT. An alternative to the
+   * 'ot' / 'otLong' states: a weekday has one or the other, with status 'worked'.
+   */
   normalEnd?: NormalEnd;
 }
 
@@ -180,6 +190,8 @@ export interface DayTotals extends OtQuantities {
   saturdayExtensionHours: number;
   /** Extra Sunday hours at normal rate, summed over Sunday shifts. */
   sundayExtensionHours: number;
+  /** Extra public-holiday hours at normal rate, summed over PH shifts. */
+  publicHolidayExtensionHours: number;
 }
 
 export type DayKind = 'weekday' | 'saturday' | 'sunday';

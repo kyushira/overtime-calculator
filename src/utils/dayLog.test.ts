@@ -12,7 +12,7 @@ const TUE = '2026-09-15';
 const WED = '2026-09-16';
 const SAT = '2026-09-19';
 const SUN = '2026-09-20';
-const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, normalExtensionHours: 0, saturdayExtensionHours: 0, sundayExtensionHours: 0 };
+const zero = { normalShifts: 0, weekdayOtHours: 0, saturdayShifts: 0, sundayShifts: 0, publicHolidayShifts: 0, normalExtensionHours: 0, saturdayExtensionHours: 0, sundayExtensionHours: 0, publicHolidayExtensionHours: 0 };
 const status = (e: OtEntry[], iso: string) => e.find((x) => x.date === iso)?.status;
 
 describe('day tap cycle', () => {
@@ -153,27 +153,26 @@ describe('dates → pay', () => {
 });
 
 describe('weekday clock-out per day (M33)', () => {
-  it('setNormalEnd keeps an OT / long-OT state, makes an off day worked, and stores every end explicitly', () => {
+  it('setNormalEnd replaces an OT / long-OT state, makes an off day worked, and stores every end explicitly', () => {
     let e = setDayStatus([], TUE, 'ot');
     e = setNormalEnd(e, TUE, '0730');
-    expect(e).toEqual([{ id: expect.any(String), date: TUE, status: 'ot', normalEnd: '0730' }]);
+    expect(e).toEqual([{ id: expect.any(String), date: TUE, status: 'worked', normalEnd: '0730' }]);
     e = setNormalEnd(e, TUE, '0645');
-    expect(e).toEqual([{ id: expect.any(String), date: TUE, status: 'ot', normalEnd: '0645' }]);
+    expect(e).toEqual([{ id: expect.any(String), date: TUE, status: 'worked', normalEnd: '0645' }]);
     expect(setNormalEnd([], WED, '0700')).toEqual([{ id: expect.any(String), date: WED, status: 'worked', normalEnd: '0700' }]);
     expect(setNormalEnd([], WED, '0630')).toEqual([{ id: expect.any(String), date: WED, status: 'worked', normalEnd: '0630' }]);
     expect(setNormalEnd([], WED, '0800')).toEqual([{ id: expect.any(String), date: WED, status: 'worked', normalEnd: '0800' }]);
-    expect(setNormalEnd(applyHoldOption([], WED, 'otLong'), WED, '0700')[0]).toMatchObject({ status: 'otLong', normalEnd: '0700' });
+    expect(setNormalEnd(applyHoldOption([], WED, 'otLong'), WED, '0700')[0]).toEqual({ id: expect.any(String), date: WED, status: 'worked', normalEnd: '0700' });
   });
 
-  it('setNormalEnd(undefined) = no OT: removes the field and keeps an OT / long-OT state', () => {
+  it('setNormalEnd(undefined) = no OT: clears the finish time and any OT / long-OT state', () => {
     let e = setNormalEnd([], TUE, '0800');
     e = setNormalEnd(e, TUE, undefined);
     expect(e).toEqual([{ id: expect.any(String), date: TUE, status: 'worked' }]);
     expect('normalEnd' in e[0]).toBe(false);
-    let o = setNormalEnd(setDayStatus([], TUE, 'ot'), TUE, '0700');
-    o = setNormalEnd(o, TUE, undefined);
-    expect(o).toEqual([{ id: expect.any(String), date: TUE, status: 'ot' }]);
-    expect(setNormalEnd(applyHoldOption([], WED, 'otLong'), WED, undefined)[0]).toEqual({ id: expect.any(String), date: WED, status: 'otLong' });
+    const o = setNormalEnd(setDayStatus([], TUE, 'ot'), TUE, undefined);
+    expect(o).toEqual([{ id: expect.any(String), date: TUE, status: 'worked' }]);
+    expect(setNormalEnd(applyHoldOption([], WED, 'otLong'), WED, undefined)[0]).toEqual({ id: expect.any(String), date: WED, status: 'worked' });
   });
 
   it('calendar extension: a 0630 day = 0.75 h, an 0800 day = 2.25 h, a day with no end = 0 h', () => {
@@ -193,12 +192,13 @@ describe('weekday clock-out per day (M33)', () => {
     expect(setNormalEnd(e, SUN, '0730')).toBe(e);
   });
 
-  it('worked → OT keeps the day’s clock-out; a public holiday drops it', () => {
-    let e = setNormalEnd([], TUE, '0730');
-    e = applyHoldOption(e, TUE, 'otLong');
-    expect(e[0]).toMatchObject({ status: 'otLong', normalEnd: '0730' });
-    e = togglePublicHoliday(e, TUE);
-    expect(e[0].normalEnd).toBeUndefined();
+  it('worked → OT replaces the day’s clock-out; so does a public holiday', () => {
+    const timed = setNormalEnd([], TUE, '0730');
+    const long = applyHoldOption(timed, TUE, 'otLong');
+    expect(long[0]).toEqual({ id: expect.any(String), date: TUE, status: 'otLong' });
+    const ph = togglePublicHoliday(timed, TUE);
+    expect(ph[0]).toMatchObject({ status: 'ph' });
+    expect(ph[0].normalEnd).toBeUndefined();
   });
 
   it('per-day clock-outs sum into the extension: 6:45 + 7:00 + 7:30 = 1 + 1.25 + 1.75 = 4 h', () => {

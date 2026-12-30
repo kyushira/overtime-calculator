@@ -48,6 +48,14 @@ export function sundayExtraHours(end?: SaturdayEnd): number {
 }
 
 /**
+ * Hours past 5:45 AM on a worked public holiday, paid at normal (1.0x) hourly rate.
+ * Same values as Sunday, but no end time → 0 h (shift ends 5:45).
+ */
+export function publicHolidayExtraHours(end?: SaturdayEnd): number {
+  return end ? sundayExtraHours(end) : 0;
+}
+
+/**
  * Hours past 5:45 AM on a normal weekday shift, paid at 1.5x (weekday OT rate).
  * No end time → 0 h (shift ends 5:45). 6:30 → 0.75, 6:45 → 1, 7:00 → 1.25,
  * 7:30 → 1.75, 8:00 → 2.25. Separate from the weekend mapping.
@@ -215,6 +223,19 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
       amount: round2(ph * rates.sundayPerShift),
     });
   }
+  // Time past 5:45 AM on public holidays: normal (1.0x) hourly rate, not 2x.
+  const phExt = round2(input.publicHolidayExtensionHours ?? 0);
+  if (phExt > 0) {
+    const hourly = hourlyRate(rules);
+    earnings.push({
+      key: 'ph-extension',
+      label: 'Public holiday extension (normal rate)',
+      quantity: phExt,
+      unit: 'hrs',
+      rate: hourly,
+      amount: round2(phExt * hourly),
+    });
+  }
 
   const gross = round2(earnings.reduce((s, e) => s + e.amount, 0));
   const cpfRate = config.cpf.employeeRate;
@@ -245,8 +266,8 @@ export function calculatePay(input: PayInput, config: PayrollConfig): PayResult 
  *   weekday OT hours
  * + normal-shift clock-out extension hours
  * + Saturday, Sunday and PH shifts × full shift hours (8.75)
- * + Saturday and Sunday clock-out extension hours (the same quantities the
- *   saturday-extension / sunday-extension lines use).
+ * + Saturday, Sunday and PH clock-out extension hours (the same quantities the
+ *   saturday-extension / sunday-extension / ph-extension lines use).
  * Normal shifts' base hours are not OT, so only their extension counts.
  */
 export function totalOtHours(input: PayInput, rules: PayRules): number {
@@ -256,14 +277,15 @@ export function totalOtHours(input: PayInput, rules: PayRules): number {
 
 /**
  * Weekend OT this month in hours: Sat + Sun + PH full shifts × full shift hours,
- * plus the Saturday and Sunday clock-out extension hours. Subset of totalOtHours().
+ * plus the Saturday, Sunday and PH clock-out extension hours. Subset of totalOtHours().
  */
 export function weekendOtHours(input: PayInput, rules: PayRules): number {
   const ph = input.publicHolidayShifts ?? 0;
   const satExt = round2(input.saturdayExtensionHours ?? input.saturdayShifts * 0.75);
   const sunExt = round2(input.sundayExtensionHours ?? input.sundayShifts * 0.75);
   const fullShifts = input.saturdayShifts + input.sundayShifts + ph;
-  return round2(fullShifts * rules.fullShiftHours + satExt + sunExt);
+  const phExt = round2(input.publicHolidayExtensionHours ?? 0);
+  return round2(fullShifts * rules.fullShiftHours + satExt + sunExt + phExt);
 }
 
 /* ------------------------------------------------------------------ */

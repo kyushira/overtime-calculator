@@ -1,6 +1,6 @@
 import type { DayKind, DayStatus, DayTotals, NormalEnd, OtEntry, PayCycle, SaturdayEnd } from '../types/payroll';
 import { dayKind, isInOtCycle, parseIsoDate, toIsoDate } from './cycle';
-import { normalExtraHours, round2, saturdayExtraHours, sundayExtraHours } from './payroll';
+import { normalExtraHours, publicHolidayExtraHours, round2, saturdayExtraHours, sundayExtraHours } from './payroll';
 
 /*
  * Pure helpers for the "Pick dates" calendar. The calendar is the OT cycle
@@ -51,17 +51,27 @@ export function holdOptionAllowed(kind: DayKind, option: HoldOption): boolean {
 }
 
 /**
- * Set (or clear, with `undefined`) a day's status directly. The Saturday
- * clock-out only means something on a worked day, so it is dropped otherwise.
+ * The state that is actually paid. A weekday has ONE overtime choice, so an OT finish
+ * time wins over a short / long OT state if an entry somehow holds both.
+ */
+export function paidStatus(entry: OtEntry | undefined, kind: DayKind): DayStatus | undefined {
+  const status = entry?.status;
+  return kind === 'weekday' && (status === 'ot' || status === 'otLong') && isNormalEnd(entry?.normalEnd) ? 'worked' : status;
+}
+
+/**
+ * Set (or clear, with `undefined`) a day's status directly. Choosing short / long
+ * OT or a public holiday drops any finish time: the latest choice wins.
  */
 export function setDayStatus(entries: OtEntry[], iso: string, next: DayStatus | undefined): OtEntry[] {
   if (!next) return entries.filter((e) => e.date !== iso);
-  // A weekday's clock-out belongs to the shift, so adding or removing OT keeps it. PH drops it.
-  const keepsShift = next === 'ot' || next === 'otLong';
-  const withStatus = (e: OtEntry): OtEntry =>
-    next === 'worked'
-      ? { ...e, status: next }
-      : { id: e.id, date: e.date, status: next, ...(keepsShift && e.normalEnd ? { normalEnd: e.normalEnd } : {}) };
+  const withStatus = (e: OtEntry): OtEntry => {
+    if (next === 'worked') {
+      const { phEnd: _, ...rest } = e;
+      return { ...rest, status: next };
+    }
+    return { id: e.id, date: e.date, status: next };
+  };
   if (entries.some((e) => e.date === iso)) return entries.map((e) => (e.date === iso ? withStatus(e) : e));
   return [...entries, { id: newId(iso), date: iso, status: next }].sort(sortByDate);
 }
@@ -91,18 +101,28 @@ export function setSundayEnd(entries: OtEntry[], iso: string, end: SaturdayEnd):
 }
 
 /**
- * Set a weekday's OT end time. `undefined` = no OT (shift ends 5:45) and removes
- * the field. An existing worked / OT / OT-long state is kept; off, absent or PH
- * becomes worked. Non-weekdays are returned unchanged.
+ * Set a weekday's OT finish time. It replaces a short / long OT state (or PH), so the
+ * day is stored as worked. `undefined` = no OT (shift ends 5:45), which clears both.
+ * Non-weekdays are returned unchanged.
  */
 export function setNormalEnd(entries: OtEntry[], iso: string, end: NormalEnd | undefined): OtEntry[] {
   const d = parseIsoDate(iso);
   if (!d || dayKind(d) !== 'weekday') return entries;
-  const existing = entries.find((e) => e.date === iso);
-  const id = existing?.id ?? newId(iso);
-  const status: DayStatus = existing && (existing.status === 'ot' || existing.status === 'otLong') ? existing.status : 'worked';
-  const next: OtEntry = end === undefined ? { id, date: iso, status } : { id, date: iso, status, normalEnd: end };
+  const id = entries.find((e) => e.date === iso)?.id ?? newId(iso);
+  const next: OtEntry = end === undefined ? { id, date: iso, status: 'worked' } : { id, date: iso, status: 'worked', normalEnd: end };
   return [...entries.filter((e) => e.date !== iso), next].sort(sortByDate);
+}
+
+/**
+ * Set a public holiday's finish time; `undefined` = ends 5:45 with no extra hours.
+ * Days that are not marked PH are returned unchanged.
+ */
+export function setPublicHolidayEnd(entries: OtEntry[], iso: string, end: SaturdayEnd | undefined): OtEntry[] {
+  const existing = entries.find((e) => e.date === iso);
+  if (existing?.status !== 'ph') return entries;
+  const { id, date } = existing;
+  const next: OtEntry = end === undefined ? { id, date, status: 'ph' } : { id, date, status: 'ph', phEnd: end };
+  return entries.map((e) => (e.date === iso ? next : e));
 }
 
 /** Apply a tap on `iso` and return the new entry list. */
@@ -155,9 +175,11 @@ export function clearCycle(entries: OtEntry[], cycle: PayCycle): OtEntry[] {
  * Derive totals from calendar entries that fall within the OT cycle:
  *   normal shifts   = weekdays marked worked / worked + OT (not PH)
  *   weekday OT hrs  = short OT days × short hrs + long OT days × long hrs
+ *                     (a day with a finish time counts that instead, never both)
  *   Sat / Sun       = weekend days marked worked (full OT shifts)
  *   Sat / Sun extension = per weekend shift, time past 5:45 AM at normal rate
  *   public holidays = days marked PH (any weekday or weekend day)
+ *   PH extension    = per PH shift with a finish time, time past 5:45 AM at normal rate
  * Entries outside the cycle belong to other payout months and are ignored.
  */
 export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: OtHours = DEFAULT_OT_HOURS): DayTotals {
@@ -170,12 +192,14 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
     normalExtensionHours: 0,
     saturdayExtensionHours: 0,
     sundayExtensionHours: 0,
+    publicHolidayExtensionHours: 0,
   };
   for (const e of entries) {
     const d = parseIsoDate(e.date);
     if (!d || !isInOtCycle(d, cycle)) continue;
     if (e.status === 'ph') {
       q.publicHolidayShifts++;
+      q.publicHolidayExtensionHours += publicHolidayExtraHours(e.phEnd);
       continue;
     }
     const k = dayKind(d);
@@ -188,14 +212,16 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
     } else {
       q.normalShifts++;
       q.normalExtensionHours += normalExtraHours(e.normalEnd);
-      if (e.status === 'ot') q.weekdayOtHours += otHours.short;
-      else if (e.status === 'otLong') q.weekdayOtHours += otHours.long;
+      const status = paidStatus(e, k);
+      if (status === 'ot') q.weekdayOtHours += otHours.short;
+      else if (status === 'otLong') q.weekdayOtHours += otHours.long;
     }
   }
   q.weekdayOtHours = Math.round(q.weekdayOtHours * 100) / 100;
   q.normalExtensionHours = round2(q.normalExtensionHours);
   q.saturdayExtensionHours = round2(q.saturdayExtensionHours);
   q.sundayExtensionHours = round2(q.sundayExtensionHours);
+  q.publicHolidayExtensionHours = round2(q.publicHolidayExtensionHours);
   return q;
 }
 
@@ -208,6 +234,9 @@ export function summariseEntries(entries: OtEntry[], cycle: PayCycle, otHours: O
  * - Saturday / Sunday clock-out (`saturdayEnd` / `sundayEnd`) is kept on worked
  *   days of that kind when it is a known value; anything else is dropped and the
  *   field is left off.
+ * - A weekday holding both an OT state and a finish time keeps the finish time and
+ *   becomes worked.
+ * - A public holiday's finish time (`phEnd`) is kept on PH days when known.
  * Invalid items and duplicate dates are dropped. Output has no `hours` field.
  */
 export function migrateEntries(raw: unknown, otHours: OtHours = DEFAULT_OT_HOURS): OtEntry[] {
@@ -232,7 +261,11 @@ export function migrateEntries(raw: unknown, otHours: OtHours = DEFAULT_OT_HOURS
     const id = typeof e.id === 'string' && e.id ? e.id : newId(date);
     const kind = dayKind(d);
     const entry: OtEntry = { id, date, status };
-    if (kind === 'weekday' && status !== 'ph' && isNormalEnd(e.normalEnd)) entry.normalEnd = e.normalEnd;
+    if (kind === 'weekday' && status !== 'ph' && isNormalEnd(e.normalEnd)) {
+      entry.normalEnd = e.normalEnd;
+      entry.status = 'worked';
+    }
+    if (status === 'ph' && isSaturdayEnd(e.phEnd)) entry.phEnd = e.phEnd;
     if (status === 'worked' && kind === 'saturday' && isSaturdayEnd(e.saturdayEnd)) entry.saturdayEnd = e.saturdayEnd;
     if (status === 'worked' && kind === 'sunday' && isSaturdayEnd(e.sundayEnd)) entry.sundayEnd = e.sundayEnd;
     out.push(entry);

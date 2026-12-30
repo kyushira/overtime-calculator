@@ -39,6 +39,7 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
   let publicHolidayShifts: number;
   let saturdayExtensionHours: number | undefined;
   let sundayExtensionHours: number | undefined;
+  let publicHolidayExtensionHours: number | undefined;
   let normalExtensionHours: number;
   if (fromCalendar) {
     const t = summariseEntries(form.entries, cycle, { short: config.rules.weekdayOtHoursPerDay, long: config.rules.weekdayOtHoursLong });
@@ -47,6 +48,7 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
     publicHolidayShifts = t.publicHolidayShifts;
     saturdayExtensionHours = t.saturdayExtensionHours;
     sundayExtensionHours = t.sundayExtensionHours;
+    publicHolidayExtensionHours = t.publicHolidayExtensionHours;
     // Pick dates: each weekday carries its own clock-out.
     normalExtensionHours = t.normalExtensionHours;
   } else {
@@ -81,6 +83,7 @@ export function computePay(form: FormState, config: PayrollConfig): ComputedPay 
     publicHolidayShifts,
     saturdayExtensionHours,
     sundayExtensionHours,
+    publicHolidayExtensionHours,
     normalExtensionHours,
     deductions: mergeDeductions(config.defaultDeductions, custom),
   };

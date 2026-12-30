@@ -24,7 +24,7 @@ function catOf(key: string): Cat {
   if (key === 'ot-weekday' || key === 'normal-extension') return 'weekday';
   if (key === 'ot-saturday' || key === 'saturday-extension') return 'saturday';
   if (key === 'ot-sunday' || key === 'sunday-extension') return 'sunday';
-  if (key === 'ot-ph') return 'ph';
+  if (key === 'ot-ph' || key === 'ph-extension') return 'ph';
   return 'deduction';
 }
 
@@ -57,7 +57,7 @@ function GrossSplit({ result }: { result: PayResult }) {
   for (const e of result.earnings) {
     const c = catOf(e.key);
     sums.set(c, (sums.get(c) ?? 0) + e.amount);
-    // Clock-out extension lines are folded into their weekend column; keep them separate for the sub-label.
+    // Clock-out extension lines are folded into their weekend / PH column; keep them separate for the sub-label.
     if (e.key.endsWith('-extension')) exts.set(c, (exts.get(c) ?? 0) + e.amount);
   }
   // Public holiday only gets a column when there is one.
@@ -224,7 +224,8 @@ export function Breakdown({ result, rules }: { result: PayResult; rules: PayRule
           </p>
           <p>
             Sunday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.sundayMultiplier)} + clock-out extension hrs × hourly (normal rate), same extension as Saturday.
-            Public holiday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.sundayMultiplier)} (no extension).
+            Public holiday = shifts × {num(rules.fullShiftHours)} hrs × hourly × {num(rules.sundayMultiplier)}, plus any finish-time extension hrs × hourly
+            (normal rate): 0.75 hr at 6:30, 1.25 at 7:00, 1.75 at 7:30, none without a finish time.
           </p>
           <p>Shift allowance is added per shift worked. CPF is rounded down to the dollar.</p>
         </div>

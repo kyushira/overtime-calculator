@@ -45,6 +45,8 @@
 .pay-screen .day-cell.day-ot-sun,
 .pay-screen .day-cell.day-ot-ph  { --cell: var(--cell-pink);   --ink: var(--c-sun);     background: linear-gradient(var(--cell), var(--cell)), var(--surface); }
 .pay-screen .day-cell .day-badge { color: var(--ink, var(--text-2)); font-size: 11px; font-weight: 600; line-height: 13px; }
+/* "PH 7:00" must fit one cell on a narrow phone. */
+.pay-screen .day-cell .day-badge.day-badge--tight { font-size: 9px; }
 /* Held source: accent tint + 1.5px accent ring (drawn above the scrim by .pay-hold-cell). */
 .pay-screen .day-cell[aria-expanded="true"] {
   background: var(--accent-tint);
@@ -72,6 +74,9 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 13px;
+}
+.pay-hold-cell .day-badge.day-badge--tight {
+  font-size: 9px;
 }
 
 /* ---- Hold menu (spec 4.2): scrim z 50, menu z 52, both on <body>. ---- */
