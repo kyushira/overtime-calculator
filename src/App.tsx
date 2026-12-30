@@ -14,14 +14,15 @@ import { AppearanceCard } from './components/AppearanceCard';
 import { PrivacyToggle } from './components/PrivacyToggle';
 import { ThemeToggle } from './components/ThemeToggle';
 import { BottomBar } from './components/nav/BottomBar';
+import { SummaryBar } from './components/nav/SummaryBar';
 import { SummaryStrip } from './components/nav/SummaryStrip';
 import { isBarTab, nextLastPayTab, parseBarTab, summaryVariant, type BarTab, type Mode } from './components/nav/navModel';
 import { HOME_MODULES } from './home/modules';
-import { useCompactOnScroll } from './hooks/useCompactOnScroll';
 import { useHidePay } from './hooks/useHidePay';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useNow } from './hooks/useNow';
 import { usePayrollForm } from './hooks/usePayrollForm';
+import { useScrolledPast } from './hooks/useScrolledPast';
 import { type Tab, useTab } from './hooks/useTab';
 import { useTheme } from './hooks/useTheme';
 import './styles/glass-pay.css';
@@ -74,8 +75,8 @@ export default function App({ module }: { module: Mode }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   // One theme state for the whole app: header toggle and Settings share it.
   const theme = useTheme();
-  // Sticky KPI bar collapses to a slim row once the page is scrolled.
-  const compact = useCompactOnScroll();
+  // The slim summary bar appears once the full summary has scrolled out of view.
+  const fullSummary = useScrolledPast();
 
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const calc = usePayrollForm(form, config);
@@ -228,14 +229,18 @@ export default function App({ module }: { module: Mode }) {
           </div>
         </header>
 
-        {/* Pinned summary. Calculator: full grid that collapses on scroll. Breakdown/Target/Months: one-line strip. Settings/Car: none. */}
-        {/* A labelled region, so the pinned figures sit inside a landmark (axe: region). */}
+        {/* Summary. Calculator: full grid in the page flow, then a fixed slim bar once it has scrolled away.
+            Breakdown/Target/Months: pinned one-line strip. Settings/Car: none. */}
+        {/* A labelled region, so the figures sit inside a landmark (axe: region). */}
         {summary === 'full' && (
-          <section aria-label="Pay summary" className="sticky top-0 z-20 pay-sticky">
-            <div className={`mx-auto max-w-6xl px-3 transition-[padding] duration-200 sm:px-6 ${compact ? 'py-1.5' : 'py-2 sm:py-4'}`}>
-              <SummaryCards result={result} hidden={hidePay} compact={compact} periodLabel={periodLabel} netLabel={netLabel} earned={earned} />
-            </div>
-          </section>
+          <>
+            <section ref={fullSummary.ref} aria-label="Pay summary" className="pay-sticky">
+              <div className="mx-auto max-w-6xl px-3 py-2 sm:px-6 sm:py-4">
+                <SummaryCards result={result} hidden={hidePay} periodLabel={periodLabel} netLabel={netLabel} earned={earned} />
+              </div>
+            </section>
+            <SummaryBar visible={fullSummary.past} result={result} hidden={hidePay} periodLabel={periodLabel} netLabel={netLabel} />
+          </>
         )}
         {summary === 'strip' && (
           <div className="sticky top-0 z-20 pay-sticky">

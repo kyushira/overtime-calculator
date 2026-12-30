@@ -62,10 +62,10 @@ function FullTotal({ earned, net, hidden }: { earned: EarnedSoFar; net: number; 
 }
 
 /**
- * Headline KPI tiles, pinned at the top of every tab. Tinted fills, no border:
+ * Headline KPI tiles at the top of the Calculator (and under the opened strip). Tinted fills, no border:
  * gross blue, CPF lavender, other deductions peach, net (hero) mint.
- * 2×2 on phones and tablets, 4 across on desktop. When `compact` (page scrolled),
- * collapses to one slim row: payout period, net and (wider screens) gross.
+ * 2×2 on phones and tablets, 4 across on desktop. With `compact` (used by SummaryBar)
+ * it is one slim row: payout period, net and (wider screens) gross.
  */
 export function SummaryCards({ result, hidden, compact = false, periodLabel, netLabel = 'Net', earned = null }: {
   result: PayResult;

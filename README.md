@@ -97,5 +97,6 @@ Saturday or Sunday also earns one shift allowance; weekday OT hours do not.
 
 ## Layout
 
-Summary tiles (net or earned so far, gross, CPF, other deductions) stay pinned at the top. Tabs: Calculator, Breakdown, Target,
-Settings. Bottom tab bar on phones, left sidebar on desktop (≥1024px).
+Summary tiles (net or earned so far, gross, CPF, other deductions) sit at the top of the Calculator and scroll with
+the page; once they are out of view a slim bar is fixed at the top. Other pay tabs pin a one-line strip.
+Tabs: Calculator, Breakdown, Target, Settings. Bottom tab bar on phones, left sidebar on desktop (≥1024px).

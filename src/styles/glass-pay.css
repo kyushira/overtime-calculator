@@ -19,7 +19,7 @@
   border-radius: var(--r-card);
 }
 
-/* Sticky summary while stuck: solid surface, no blur (spec 4.1). Keeps the card recipe. */
+/* Summary band and pinned bars: solid surface, no blur (spec 4.1). Keeps the card recipe. */
 .pay-sticky {
   background: var(--surface-solid);
   border-bottom: var(--hairline);
