@@ -13,12 +13,19 @@ const CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/i;
 
 /**
  * Last-write-wins decision. Ties keep the incoming write.
+ * A client that sends `baseUpdatedAt` (the newest revision it has seen) is also refused when a
+ * newer one is stored. Older clients send none. KV has no atomic swap, so this narrows the race
+ * between two uploads; it cannot fully close it.
  * @param {{updatedAt:number,data:string}|null} stored
  * @param {{updatedAt:number,data:string}} incoming
- * @returns {{write:boolean, updatedAt:number}}
+ * @param {number} [baseUpdatedAt]
+ * @returns {{write:boolean, updatedAt:number, conflict?:true}}
  */
-export function decideWrite(stored, incoming) {
+export function decideWrite(stored, incoming, baseUpdatedAt) {
   if (stored == null) return { write: true, updatedAt: incoming.updatedAt };
+  if (typeof baseUpdatedAt === 'number' && stored.updatedAt > baseUpdatedAt) {
+    return { write: false, updatedAt: stored.updatedAt, conflict: true };
+  }
   if (incoming.updatedAt >= stored.updatedAt) {
     return { write: true, updatedAt: incoming.updatedAt };
   }
@@ -115,10 +122,11 @@ export default {
 
     const incoming = { updatedAt: body.updatedAt, data: body.data };
     const stored = await readStored(env, key);
-    const decision = decideWrite(stored, incoming);
+    const decision = decideWrite(stored, incoming, body.baseUpdatedAt);
     if (decision.write) {
       await env.SYNC.put(key, JSON.stringify(incoming));
     }
-    return json({ v: 1, updatedAt: decision.updatedAt }, 200, origin);
+    const reply = { v: 1, updatedAt: decision.updatedAt };
+    return json(decision.conflict ? { ...reply, conflict: true } : reply, 200, origin);
   },
 };

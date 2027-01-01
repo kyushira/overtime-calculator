@@ -41,6 +41,19 @@ describe('decideWrite', () => {
   });
 });
 
+describe('decideWrite with baseUpdatedAt', () => {
+  const stored = { updatedAt: 9, data: 'a' };
+  it('refuses when a newer copy than the client has seen is stored, even if the incoming time is later', () => {
+    expect(decideWrite(stored, { updatedAt: 20, data: 'b' }, 5)).toEqual({ write: false, updatedAt: 9, conflict: true });
+  });
+  it('writes when the client has seen the stored copy', () => {
+    expect(decideWrite(stored, { updatedAt: 20, data: 'b' }, 9)).toEqual({ write: true, updatedAt: 20 });
+  });
+  it('keeps the old rule for clients that send no base', () => {
+    expect(decideWrite(stored, { updatedAt: 20, data: 'b' }, undefined)).toEqual({ write: true, updatedAt: 20 });
+  });
+});
+
 describe('isValidCode', () => {
   it('accepts XXXX-XXXX, case-insensitive', () => {
     expect(isValidCode('K7P2-M9QX')).toBe(true);
@@ -88,6 +101,15 @@ describe('fetch handler', () => {
 
     const get2 = await worker.fetch(req('GET', CODE), env);
     expect((await get2.json()).data).toBe('cipher1');
+  });
+
+  it('PUT with an out-of-date baseUpdatedAt reports a conflict and stores nothing', async () => {
+    const env = fakeEnv();
+    await worker.fetch(req('PUT', CODE, { body: { updatedAt: 100, data: 'first' } }), env);
+    const res = await worker.fetch(req('PUT', CODE, { body: { updatedAt: 200, data: 'late', baseUpdatedAt: 0 } }), env);
+    expect(await res.json()).toEqual({ v: 1, updatedAt: 100, conflict: true });
+    const get = await worker.fetch(req('GET', CODE), env);
+    expect(await get.json()).toEqual({ v: 1, updatedAt: 100, data: 'first' });
   });
 
   it('stores under the hashed key, not the raw code', async () => {

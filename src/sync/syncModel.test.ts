@@ -5,11 +5,13 @@ import {
   SyncHttpError,
   WORKER_URL,
   collectBundle,
+  decideSync,
   decryptString,
   defaultSyncState,
   deriveKey,
   encryptString,
   fetchRemote,
+  fingerprint,
   formatRelative,
   generateCode,
   isLinked,
@@ -209,6 +211,13 @@ describe('parseSyncState', () => {
     expect(parseSyncState(JSON.stringify({ v: 1, code: CODE })).code).toBe(CODE);
   });
 
+  it('reads the newer optional fields and drops a malformed base', () => {
+    const base = { data: 'd', all: 'a', remote: 'r' };
+    const raw = { v: 1, code: CODE, lastSyncedAt: 5, base, checkedAt: 6, appliedAt: 7 };
+    expect(parseSyncState(JSON.stringify(raw))).toEqual({ ...raw, workerUrl: WORKER_URL });
+    expect(parseSyncState(JSON.stringify({ ...raw, base: { data: 'd' } })).base).toBeUndefined();
+  });
+
   it('always uses the hardcoded worker URL', () => {
     expect(WORKER_URL).toBe('https://otcalc-sync.otcalc.workers.dev');
     expect(defaultSyncState().workerUrl).toBe(WORKER_URL);
@@ -225,6 +234,77 @@ describe('shouldApplyRemote', () => {
     expect(shouldApplyRemote(5, 5)).toBe(false);
     expect(shouldApplyRemote(4, 5)).toBe(false);
     expect(shouldApplyRemote(0, null)).toBe(false);
+  });
+});
+
+describe('fingerprint', () => {
+  it('ignores view settings in `data` but not in `all`', async () => {
+    const a = await fingerprint({ 'otcalc.form.v1': '1', 'otcalc.tab.v1': 'a' });
+    const b = await fingerprint({ 'otcalc.form.v1': '1', 'otcalc.tab.v1': 'b' });
+    expect(a.data).toBe(b.data);
+    expect(a.all).not.toBe(b.all);
+  });
+});
+
+describe('decideSync', () => {
+  const print = (data: string, view = '') => ({ data, all: data + view });
+  const base = { ...print('A'), remote: 'A' };
+  const decide = (local: string, remote: string | null, at = 20, known: typeof base | undefined = base) =>
+    decideSync({
+      local: print(local),
+      remote: remote === null ? null : { ...print(remote), updatedAt: at },
+      base: known,
+      lastSyncedAt: 10,
+    });
+
+  it('uploads when nothing is stored online', () => {
+    expect(decide('B', null)).toBe('push');
+  });
+
+  it('uploads a local-only change', () => {
+    expect(decide('B', 'A', 10)).toBe('push');
+  });
+
+  it('loads a remote-only change', () => {
+    expect(decide('A', 'B')).toBe('pull');
+  });
+
+  it('asks when both changed', () => {
+    expect(decide('B', 'C')).toBe('conflict');
+  });
+
+  it('just records two identical copies', () => {
+    expect(decide('B', 'B')).toBe('record');
+  });
+
+  it('does nothing when neither changed', () => {
+    expect(decide('A', 'A', 10)).toBe('record');
+    expect(decide('A', 'Z', 9)).toBe('none');
+  });
+
+  it('old saved data (no base): asks only if the online copy is newer and different', () => {
+    const old = (local: string, remote: string, at: number) =>
+      decideSync({ local: print(local), remote: { ...print(remote), updatedAt: at }, lastSyncedAt: 10 });
+    expect(old('B', 'C', 20)).toBe('conflict');
+    expect(old('B', 'A', 10)).toBe('push');
+    expect(old('A', 'A', 20)).toBe('record');
+  });
+
+  it('does not ask over view settings alone', () => {
+    const remoteViewOnly = decideSync({
+      local: print('B'),
+      remote: { ...print('A', 'x'), updatedAt: 20 },
+      base,
+      lastSyncedAt: 10,
+    });
+    expect(remoteViewOnly).toBe('push');
+    const localViewOnly = decideSync({
+      local: print('A', 'y'),
+      remote: { ...print('B'), updatedAt: 20 },
+      base,
+      lastSyncedAt: 10,
+    });
+    expect(localViewOnly).toBe('pull');
   });
 });
 
@@ -267,6 +347,15 @@ describe('putRemote', () => {
     expect(calls[0].url).toBe(`${WORKER_URL}/${CODE}`);
     expect(calls[0].init?.method).toBe('PUT');
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ updatedAt: 50, data: 'ct' });
+  });
+
+  it('sends baseUpdatedAt and reports a refused write', async () => {
+    const { fn, calls } = fakeFetch(
+      () => new Response(JSON.stringify({ v: 1, updatedAt: 99, conflict: true }), { status: 200 }),
+    );
+    const res = await putRemote(fn, WORKER_URL, CODE, { updatedAt: 120, data: 'ct', baseUpdatedAt: 50 });
+    expect(res).toEqual({ v: 1, updatedAt: 99, conflict: true });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ updatedAt: 120, data: 'ct', baseUpdatedAt: 50 });
   });
 
   it('throws on a non-2xx response', async () => {

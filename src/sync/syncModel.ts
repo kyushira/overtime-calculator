@@ -17,13 +17,40 @@ const IV_BYTES = 12;
 /** Unambiguous: A-Z without I and O, plus 2-9. 32 symbols, so byte % 32 is unbiased. */
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export type SyncStatus = 'idle' | 'syncing' | 'error' | 'offline';
+/** 'conflict': this device and the online copy both changed; waiting for the user to pick one. */
+export type SyncStatus = 'idle' | 'syncing' | 'error' | 'offline' | 'conflict';
+
+/** Keys that only describe how the screen looks. A difference in these alone never asks the user. */
+export const VIEW_KEYS: readonly string[] = [
+  'otcalc.tab.v1',
+  'otcalc.payTab.v1',
+  'otcalc.theme.v1',
+  'otcalc.hidePay.v1',
+];
+
+/** Hashes of one copy of the data. `data` leaves out VIEW_KEYS; `all` covers everything synced. */
+export interface Fingerprint {
+  data: string;
+  all: string;
+}
+
+/** What both sides looked like at the last successful sync. */
+export interface SyncBase extends Fingerprint {
+  /** `data` hash of the online copy (can differ from the local one if this device has extra keys). */
+  remote: string;
+}
 
 export interface SyncState {
   v: 1;
   code: string | null;
   workerUrl: string;
   lastSyncedAt: number | null;
+  /** Missing in data saved by older versions: local changes are then unknown. */
+  base?: SyncBase;
+  /** When this device last confirmed it matches the link (for display; lastSyncedAt is the revision). */
+  checkedAt?: number;
+  /** When the online copy last replaced local data. Other open tabs reload when it moves. */
+  appliedAt?: number;
 }
 
 /** Fills the array with random bytes (same shape as crypto.getRandomValues). */
@@ -78,12 +105,24 @@ export function parseSyncState(raw: string | null): SyncState {
     typeof parsed.lastSyncedAt === 'number' && Number.isFinite(parsed.lastSyncedAt) && parsed.lastSyncedAt >= 0
       ? parsed.lastSyncedAt
       : null;
-  return {
+  const state: SyncState = {
     v: 1,
     code: isValidCode(code) ? code : null,
     workerUrl: WORKER_URL,
     lastSyncedAt,
   };
+  const base = parsed.base;
+  if (
+    isRecord(base) &&
+    typeof base.data === 'string' &&
+    typeof base.all === 'string' &&
+    typeof base.remote === 'string'
+  ) {
+    state.base = { data: base.data, all: base.all, remote: base.remote };
+  }
+  if (typeof parsed.checkedAt === 'number' && Number.isFinite(parsed.checkedAt)) state.checkedAt = parsed.checkedAt;
+  if (typeof parsed.appliedAt === 'number' && Number.isFinite(parsed.appliedAt)) state.appliedAt = parsed.appliedAt;
+  return state;
 }
 
 /** Random XXXX-XXXX code from the unambiguous alphabet. */
@@ -184,9 +223,54 @@ export function parseBundle(str: string): Record<string, string> {
   return filterSyncEntries(strings);
 }
 
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function fingerprint(entries: Record<string, string>): Promise<Fingerprint> {
+  const data = Object.fromEntries(Object.entries(entries).filter(([k]) => !VIEW_KEYS.includes(k)));
+  return { data: await sha256Hex(collectBundle(data)), all: await sha256Hex(collectBundle(entries)) };
+}
+
 /** Remote is newer than what this device last synced (ties do not apply). */
 export function shouldApplyRemote(remoteUpdatedAt: number, lastSyncedAt: number | null): boolean {
   return remoteUpdatedAt > (lastSyncedAt ?? 0);
+}
+
+/**
+ * push: upload this device's copy. pull: load the online copy. record: both are identical, just
+ * remember that. none: nothing to do. conflict: both changed, so the user must choose.
+ */
+export type SyncAction = 'push' | 'pull' | 'record' | 'none' | 'conflict';
+
+export interface SyncFacts {
+  local: Fingerprint;
+  /** null: nothing stored online. */
+  remote: (Fingerprint & { updatedAt: number }) | null;
+  base?: SyncBase;
+  lastSyncedAt: number | null;
+}
+
+export function decideSync({ local, remote, base, lastSyncedAt }: SyncFacts): SyncAction {
+  if (remote === null) return 'push';
+  if (local.all === remote.all && remote.updatedAt >= (lastSyncedAt ?? 0)) return 'record';
+
+  const remoteNewer = shouldApplyRemote(remote.updatedAt, lastSyncedAt);
+  // null: saved by an older version, so we cannot tell whether this device has unsent changes.
+  const localChanged = base ? local.all !== base.all : null;
+
+  // Only this side can have changed since the last sync.
+  if (!remoteNewer) return localChanged === false ? 'none' : 'push';
+
+  // Same data, different view settings: nothing worth asking about.
+  if (local.data === remote.data) return localChanged ? 'push' : 'pull';
+
+  // Never guess when the local history is unknown.
+  if (!base) return 'conflict';
+  // The online copy only changed view settings.
+  if (remote.data === base.remote) return localChanged ? 'push' : 'pull';
+  return local.data === base.data ? 'pull' : 'conflict';
 }
 
 /** GET {workerUrl}/{code}. Returns null on 404 (no data stored for this code). */
@@ -201,24 +285,28 @@ export async function fetchRemote(fetchFn: FetchFn, workerUrl: string, code: str
   return { updatedAt: body.updatedAt, data: body.data };
 }
 
-/** PUT {workerUrl}/{code}. Returns the timestamp the server stored (may be newer than ours). */
+/**
+ * PUT {workerUrl}/{code}. `baseUpdatedAt` is the newest online revision we have seen: a current
+ * Worker refuses the write (`conflict`) if it holds a newer one. Returns the stored timestamp,
+ * which may be newer than ours.
+ */
 export async function putRemote(
   fetchFn: FetchFn,
   workerUrl: string,
   code: string,
-  body: RemoteBlob,
-): Promise<{ v: 1; updatedAt: number }> {
+  body: RemoteBlob & { baseUpdatedAt?: number },
+): Promise<{ v: 1; updatedAt: number; conflict?: true }> {
   const res = await fetchFn(`${workerUrl}/${code}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ updatedAt: body.updatedAt, data: body.data }),
+    body: JSON.stringify({ updatedAt: body.updatedAt, data: body.data, baseUpdatedAt: body.baseUpdatedAt }),
   });
   if (!res.ok) throw new SyncHttpError(res.status);
   const out: unknown = await res.json();
   if (!isRecord(out) || out.v !== 1 || typeof out.updatedAt !== 'number') {
     throw new Error('unexpected sync response');
   }
-  return { v: 1, updatedAt: out.updatedAt };
+  return { v: 1, updatedAt: out.updatedAt, ...(out.conflict === true && { conflict: true as const }) };
 }
 
 /** Short relative time for the sync UI: "just now", "5m ago", "3h ago", "2d ago", then a date. */
@@ -238,8 +326,9 @@ export function formatRelative(ts: number | null, now: number): string {
 export function syncStatusText(state: SyncState, status: SyncStatus, now: number): string {
   if (!isLinked(state)) return 'Sync: Not linked — Link';
   if (status === 'syncing') return 'Sync: Syncing…';
+  if (status === 'conflict') return 'Sync: Paused · choose a copy';
   if (status === 'offline') return 'Sync: Offline';
   if (status === 'error') return 'Sync: Sync error';
   if (state.lastSyncedAt === null) return 'Sync: Linked · not synced yet';
-  return `Sync: Synced · ${formatRelative(state.lastSyncedAt, now)}`;
+  return `Sync: Synced · ${formatRelative(state.checkedAt ?? state.lastSyncedAt, now)}`;
 }

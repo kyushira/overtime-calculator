@@ -27,6 +27,16 @@ npm run build
 | `src/hooks/useMotion.ts` | Number tween + tap "pop" (respects reduced motion) |
 | `src/components/` | UI only (no payroll maths) |
 
+## Device sync
+
+Devices sharing a code sync one encrypted bundle through the Worker in `worker/`. Every upload first
+checks the online copy: only this device changed → upload; only the online copy changed → load it;
+both changed → the app asks which copy to keep, and overwrites nothing until answered. The rules are
+`decideSync` in `src/sync/syncModel.ts`; the steps are in `src/sync/syncEngine.ts`.
+
+The Worker also refuses an upload based on an out-of-date copy (`baseUpdatedAt`). That needs the
+updated Worker to be deployed; the app works with the old one, with a slightly wider race window.
+
 ## How pay is calculated (formula basis)
 
 Everything is **hours × hourly rate × multiplier**:

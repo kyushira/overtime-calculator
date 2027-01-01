@@ -4,7 +4,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
 
 /**
  * A modal sheet from the bottom. Traps Tab inside, closes on Esc and on a backdrop tap, focuses
- * the first field on open and returns focus to the trigger on close. Swipe-to-close is not done.
+ * the first field (or [data-autofocus]) on open and returns focus to the trigger on close. Swipe-to-close is not done.
  */
 export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -14,7 +14,8 @@ export function BottomSheet({ title, onClose, children }: { title: string; onClo
 
   useEffect(() => {
     const returnTo = document.activeElement as HTMLElement | null;
-    const first = panel.current?.querySelector<HTMLElement>(FOCUSABLE);
+    const first =
+      panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current?.querySelector<HTMLElement>(FOCUSABLE);
     first?.focus();
 
     const onKey = (e: KeyboardEvent) => {

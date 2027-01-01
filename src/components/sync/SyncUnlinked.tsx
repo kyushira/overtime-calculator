@@ -62,7 +62,7 @@ function EnterCodeCard() {
     }
     setBusy(true);
     setError(null);
-    const res = await link(code, { pullFirst: true });
+    const res = await link(code);
     // On success the app reloads with the synced data, so only the failure path resets the form.
     if (!res.ok) {
       setError(res.error);

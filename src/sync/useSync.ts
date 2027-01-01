@@ -2,23 +2,25 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
+  DecryptFailed,
+  joinLink,
+  resolveConflict,
+  syncOnce,
+  type ConflictChoice,
+  type EntryStore,
+  type SyncEnv,
+  type SyncOutcome,
+} from './syncEngine';
+import {
   SYNC_KEY,
-  WORKER_URL,
   collectBundle,
-  decryptString,
   defaultSyncState,
   deriveKey,
-  encryptString,
-  fetchRemote,
-  filterSyncEntries,
   generateCode,
   isLinked,
   isValidCode,
   normalizeCode,
-  parseBundle,
   parseSyncState,
-  putRemote,
-  shouldApplyRemote,
   type SyncState,
   type SyncStatus,
 } from './syncModel';
@@ -34,10 +36,16 @@ export interface SyncApi {
   status: SyncStatus;
   /** User-facing message only. Never contains the code or plaintext. */
   error: string | null;
-  push(): Promise<void>;
-  pull(): Promise<void>;
+  /** Set while this device and the online copy both have changes. Nothing is synced until resolved. */
+  conflict: { remoteUpdatedAt: number } | null;
+  /** True while the "which copy?" prompt should be on screen. */
+  promptOpen: boolean;
+  resolve(choice: ConflictChoice): Promise<void>;
+  /** "Decide later": hides the prompt. Both copies stay as they are. */
+  dismissPrompt(): void;
+  /** Sync on request; also brings a dismissed prompt back. */
   syncNow(): Promise<void>;
-  link(code: string, opts?: { pullFirst?: boolean }): Promise<LinkResult>;
+  link(code: string): Promise<LinkResult>;
   createLink(): Promise<CreateResult>;
   unlink(): void;
 }
@@ -47,11 +55,6 @@ const FAILED_MSG = 'Sync failed. Try again.';
 const DECRYPT_MSG = 'This code cannot open the saved data. Check the code and try again.';
 const PUSH_DEBOUNCE_MS = 2000;
 const POLL_MS = 1500;
-
-/** Remote data would not decrypt with this code. */
-class DecryptFailed extends Error {}
-
-type PullOutcome = 'applied' | 'missing' | 'current';
 
 function readStorage(key: string): string | null {
   try {
@@ -85,9 +88,11 @@ function snapshot(): string {
   return collectBundle(readEntries());
 }
 
-function writeEntries(entries: Record<string, string>): void {
-  for (const [k, v] of Object.entries(filterSyncEntries(entries))) localStorage.setItem(k, v);
-}
+const store: EntryStore = {
+  read: readEntries,
+  set: (k, v) => localStorage.setItem(k, v),
+  remove: (k) => localStorage.removeItem(k),
+};
 
 function writeState(s: SyncState): void {
   localStorage.setItem(SYNC_KEY, JSON.stringify(s));
@@ -124,9 +129,22 @@ export function useSyncEngine(): SyncApi {
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapshotRef = useRef<string | null>(null);
+  /** The `appliedAt` this tab's screen was built from. A different one means the screen is stale. */
+  const appliedRef = useRef<number | undefined>(undefined);
+  const [conflict, setConflictState] = useState<SyncApi['conflict']>(null);
+  const conflictRef = useRef<SyncApi['conflict']>(null);
+  /** The online revision the user chose to "decide later" about. */
+  const [dismissed, setDismissed] = useState<number | null>(null);
+
+  const setConflict = (next: SyncApi['conflict']) => {
+    conflictRef.current = next;
+    setConflictState(next);
+    if (next === null) setDismissed(null);
+  };
 
   const commit = (next: SyncState) => {
     writeState(next);
+    appliedRef.current = next.appliedAt;
     stateRef.current = next;
     setState(next);
   };
@@ -141,9 +159,6 @@ export function useSyncEngine(): SyncApi {
     return key;
   };
 
-  /** Guards async work against unlink (or a relink) happening while a request is in flight. */
-  const stillLinkedTo = (code: string) => stateRef.current.code === code;
-
   const reportError = (e: unknown) => {
     setStatus(isOffline(e) ? 'offline' : 'error');
     setError(messageFor(e));
@@ -155,147 +170,109 @@ export function useSyncEngine(): SyncApi {
     return run;
   };
 
-  /** Fetch and apply the remote copy if it is newer. Does not reload; the caller decides. */
-  const pullInner = async (): Promise<PullOutcome> => {
-    const s = stateRef.current;
-    if (s.code === null) return 'current';
-    const code = s.code;
-    const remote = await fetchRemote(fetch, s.workerUrl, code);
-    if (remote === null) return 'missing';
-    if (!shouldApplyRemote(remote.updatedAt, s.lastSyncedAt)) return 'current';
-
-    let bundle: Record<string, string>;
-    try {
-      bundle = parseBundle(await decryptString(await keyFor(code), remote.data));
-    } catch {
-      throw new DecryptFailed();
-    }
-    if (!stillLinkedTo(code)) return 'current';
-
-    if (collectBundle(readEntries()) === collectBundle(bundle)) {
-      commit({ ...stateRef.current, lastSyncedAt: remote.updatedAt });
-      return 'current';
-    }
-    writeEntries(bundle);
-    commit({ ...stateRef.current, lastSyncedAt: remote.updatedAt });
-    snapshotRef.current = snapshot();
-    return 'applied';
+  const envBase = {
+    // Wrapped: calling window.fetch as a method of another object throws.
+    fetchFn: (url: string, init?: RequestInit) => fetch(url, init),
+    store,
+    commit,
+    key: keyFor,
+    now: Date.now,
   };
 
-  /** Encrypt the local bundle and PUT it. Handles a rejected (older) write by pulling instead. */
-  const pushInner = async (): Promise<void> => {
-    const s = stateRef.current;
-    if (s.code === null) return;
-    const code = s.code;
-    setStatus('syncing');
-    const updatedAt = Date.now();
-    const data = await encryptString(await keyFor(code), snapshot());
-    const res = await putRemote(fetch, s.workerUrl, code, { updatedAt, data });
-    if (!stillLinkedTo(code)) return;
+  /**
+   * The environment for one operation. State is read from storage, which all tabs share. It goes
+   * null (cancelling the operation) on unlink, relink, or another tab replacing local data.
+   */
+  const envFor = (code: string): SyncEnv => ({
+    ...envBase,
+    state: () => {
+      const saved = readSyncState();
+      const current = stateRef.current.code === code && saved.code === code && saved.appliedAt === appliedRef.current;
+      return current ? saved : null;
+    },
+  });
 
-    if (res.updatedAt > updatedAt) {
-      // The server kept a newer copy, so ours was not stored. Take theirs; never record it as synced.
-      if ((await pullInner()) === 'applied') {
-        reloadPage();
-        return;
-      }
-      setStatus('idle');
-      setError(null);
+  /** True if another tab replaced local data since this screen loaded; reloads in that case. */
+  const reloadIfStale = (): boolean => {
+    const saved = readSyncState();
+    if (saved.code === null || saved.appliedAt === appliedRef.current) return false;
+    reloadPage();
+    return true;
+  };
+
+  const handle = (outcome: SyncOutcome) => {
+    if (outcome.kind === 'cancelled') {
+      reloadIfStale();
       return;
     }
-    commit({ ...stateRef.current, lastSyncedAt: res.updatedAt });
-    setStatus('idle');
+    if (outcome.kind === 'applied') {
+      reloadPage();
+      return;
+    }
     setError(null);
+    if (outcome.kind === 'conflict') {
+      setConflict({ remoteUpdatedAt: outcome.remoteUpdatedAt });
+      setStatus('conflict');
+    } else {
+      setConflict(null);
+      setStatus('idle');
+      commit({ ...readSyncState(), checkedAt: Date.now() });
+    }
   };
 
-  const push = () =>
+  /** One queued operation against the current link. Callers never write without this check. */
+  const run = (op: (env: SyncEnv) => Promise<SyncOutcome>) =>
     enqueue(async () => {
-      if (stateRef.current.code === null) return;
+      const code = stateRef.current.code;
+      if (code === null || reloadIfStale()) return;
+      setStatus('syncing');
       try {
-        await pushInner();
+        handle(await op(envFor(code)));
       } catch (e) {
         reportError(e);
       }
     });
 
-  const pull = () =>
-    enqueue(async () => {
-      if (stateRef.current.code === null) return;
-      setStatus('syncing');
-      try {
-        const outcome = await pullInner();
-        if (outcome === 'applied') {
-          reloadPage();
-          return;
-        }
-        if (outcome === 'missing') await pushInner();
-        else {
-          setStatus('idle');
-          setError(null);
-        }
-      } catch (e) {
-        reportError(e);
-      }
+  const sync = () => run(syncOnce);
+
+  const syncNow = () => {
+    setDismissed(null);
+    return sync();
+  };
+
+  const resolve = (choice: ConflictChoice) =>
+    run((env) => {
+      const shown = conflictRef.current;
+      return shown ? resolveConflict(env, choice, shown.remoteUpdatedAt) : syncOnce(env);
     });
 
-  const syncNow = () =>
-    enqueue(async () => {
-      if (stateRef.current.code === null) return;
-      setStatus('syncing');
-      try {
-        if ((await pullInner()) === 'applied') {
-          reloadPage();
-          return;
-        }
-        await pushInner();
-      } catch (e) {
-        reportError(e);
-      }
-    });
+  const dismissPrompt = () => setDismissed(conflictRef.current?.remoteUpdatedAt ?? null);
 
   const schedulePush = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      void push();
+      void sync();
     }, PUSH_DEBOUNCE_MS);
   };
 
-  const link = (input: string, opts: { pullFirst?: boolean } = {}): Promise<LinkResult> =>
+  const link = (input: string): Promise<LinkResult> =>
     enqueue(async (): Promise<LinkResult> => {
       const code = normalizeCode(input);
       if (!isValidCode(code)) return { ok: false, error: 'Enter the 8-character code, like K7P2-M9QX.' };
       setError(null);
-
-      if (opts.pullFirst === false) {
-        try {
-          commit({ ...defaultSyncState(), code, lastSyncedAt: null });
-          snapshotRef.current = snapshot();
-          await pushInner();
-        } catch (e) {
-          reportError(e);
-        }
-        return { ok: true };
-      }
-
       setStatus('syncing');
       try {
-        const remote = await fetchRemote(fetch, WORKER_URL, code);
-        if (remote === null) {
-          setStatus('idle');
-          return { ok: false, error: 'No data found for this code. Check it on your other device.' };
+        const result = await joinLink(envBase, code);
+        if (result === 'joined') {
+          reloadPage();
+          return { ok: true };
         }
-        let bundle: Record<string, string>;
-        try {
-          bundle = parseBundle(await decryptString(await keyFor(code), remote.data));
-        } catch {
-          setStatus('idle');
-          return { ok: false, error: DECRYPT_MSG };
-        }
-        writeEntries(bundle);
-        commit({ ...defaultSyncState(), code, lastSyncedAt: remote.updatedAt });
-        reloadPage();
-        return { ok: true };
+        setStatus('idle');
+        return {
+          ok: false,
+          error: result === 'missing' ? 'No data found for this code. Check it on your other device.' : DECRYPT_MSG,
+        };
       } catch (e) {
         reportError(e);
         return { ok: false, error: messageFor(e) };
@@ -306,14 +283,15 @@ export function useSyncEngine(): SyncApi {
     enqueue(async (): Promise<CreateResult> => {
       const code = generateCode();
       try {
-        commit({ ...defaultSyncState(), code, lastSyncedAt: null });
+        commit({ ...defaultSyncState(), code });
       } catch {
         return { ok: false, error: 'Could not save the link on this device.' };
       }
       setError(null);
       snapshotRef.current = snapshot();
+      setStatus('syncing');
       try {
-        await pushInner();
+        handle(await syncOnce(envFor(code)));
       } catch (e) {
         // The link is saved; the next change or Sync now will retry the upload.
         reportError(e);
@@ -336,18 +314,20 @@ export function useSyncEngine(): SyncApi {
     const next = defaultSyncState();
     stateRef.current = next;
     setState(next);
+    setConflict(null);
     setStatus('idle');
     setError(null);
   };
 
-  // Mount: read the stored link, pull once if linked, then watch for local edits.
+  // Mount: read the stored link, sync once if linked, then watch for local edits.
   useEffect(() => {
     const initial = readSyncState();
     stateRef.current = initial;
+    appliedRef.current = initial.appliedAt;
     setState(initial);
     snapshotRef.current = snapshot();
     setReady(true);
-    if (isLinked(initial)) void pull();
+    if (isLinked(initial)) void sync();
 
     // Same-tab localStorage writes fire no 'storage' event, so poll a cheap snapshot while linked.
     const checkLocal = () => {
@@ -361,14 +341,18 @@ export function useSyncEngine(): SyncApi {
     const poll = window.setInterval(checkLocal, POLL_MS);
     const onStorage = (e: StorageEvent) => {
       if (e.key === SYNC_KEY || e.key === null) {
+        if (reloadIfStale()) return;
         const s = readSyncState();
         stateRef.current = s;
         setState(s);
+        if (s.code === null) setConflict(null);
+        // Another tab may have settled the conflict.
+        else if (conflictRef.current) void sync();
       }
       checkLocal();
     };
     const onOnline = () => {
-      if (stateRef.current.code !== null) void syncNow();
+      void sync();
     };
     window.addEventListener('storage', onStorage);
     window.addEventListener('online', onOnline);
@@ -390,8 +374,10 @@ export function useSyncEngine(): SyncApi {
     linked: isLinked(state),
     status,
     error,
-    push,
-    pull,
+    conflict,
+    promptOpen: conflict !== null && conflict.remoteUpdatedAt !== dismissed,
+    resolve,
+    dismissPrompt,
     syncNow,
     link,
     createLink,

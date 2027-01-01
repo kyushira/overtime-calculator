@@ -22,7 +22,7 @@ export function SyncLinked() {
     window.setTimeout(() => setCopied(null), 2000);
   };
 
-  const lastSynced = state.lastSyncedAt === null ? 'Not synced yet' : `Last synced ${formatRelative(state.lastSyncedAt, now)}`;
+  const lastSynced = state.lastSyncedAt === null ? 'Not synced yet' : `Last synced ${formatRelative(state.checkedAt ?? state.lastSyncedAt, now)}`;
 
   return (
     <div className="mt-4 grid gap-4">
@@ -46,6 +46,10 @@ export function SyncLinked() {
           <p role="alert" className="mt-1 text-[13px] text-bad">
             {error ?? 'Sync failed. Try again.'}
           </p>
+        ) : status === 'conflict' ? (
+          <p role="status" className="mt-1 text-[13px] text-bad">
+            Sync is paused: this device and the online copy both changed. Press Sync now to choose which to keep.
+          </p>
         ) : syncing ? (
           <p role="status" className="mt-1 text-[13px] text-slate-500">
             Syncing…
@@ -56,7 +60,7 @@ export function SyncLinked() {
         </p>
       </Card>
 
-      <Card title="Devices" subtitle="Sync now uploads this device's data and loads anything newer from the link." index={1}>
+      <Card title="Devices" subtitle="Sync now checks the online copy, then uploads or loads changes." index={1}>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={btnPrimary} onClick={() => void syncNow()} disabled={syncing}>
             Sync now
