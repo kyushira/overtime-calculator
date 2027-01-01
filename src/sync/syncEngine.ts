@@ -87,12 +87,30 @@ async function applyRemote(env: SyncEnv, remote: Remote, mode: 'merge' | 'replac
   const s = env.state();
   if (!s) return { kind: 'cancelled' };
   env.commit({
-    ...s,
+    ...settled(s),
     lastSyncedAt: remote.updatedAt,
     base: { ...local, remote: remote.print.data },
     ...(changed && { appliedAt: env.now() }),
   });
   return { kind: changed ? 'applied' : 'synced' };
+}
+
+/** The state without its unconfirmed upload. */
+function settled({ pending: _, ...state }: SyncState): SyncState {
+  return state;
+}
+
+/** If the online copy is the upload whose reply we never got, record it as synced. */
+function confirmPending(env: SyncEnv, s: SyncState, remote: Remote | null): SyncState {
+  const p = s.pending;
+  if (!p || !remote || remote.updatedAt !== p.updatedAt || remote.print.all !== p.all) return s;
+  const next: SyncState = {
+    ...settled(s),
+    lastSyncedAt: p.updatedAt,
+    base: { data: p.data, all: p.all, remote: p.data },
+  };
+  env.commit(next);
+  return next;
 }
 
 /** Upload this device's data on top of `remote`. 'rejected': the server holds something newer. */
@@ -105,11 +123,12 @@ async function upload(env: SyncEnv, code: string, remote: Remote | null): Promis
   const seen = Math.max(remote?.updatedAt ?? 0, s.lastSyncedAt ?? 0);
   // Revisions only move forward, even when this device's clock is behind.
   const updatedAt = Math.max(env.now(), seen + 1);
+  env.commit({ ...s, pending: { updatedAt, ...print } });
   const res = await putRemote(env.fetchFn, s.workerUrl, code, { updatedAt, data, baseUpdatedAt: seen });
   const after = env.state();
   if (!after) return 'cancelled';
   if (res.conflict || res.updatedAt > updatedAt) return 'rejected';
-  env.commit({ ...after, lastSyncedAt: res.updatedAt, base: { ...print, remote: print.data } });
+  env.commit({ ...settled(after), lastSyncedAt: res.updatedAt, base: { ...print, remote: print.data } });
   return 'synced';
 }
 
@@ -123,10 +142,11 @@ export async function syncOnce(env: SyncEnv): Promise<SyncOutcome> {
     const remote = await loadRemote(env, start.workerUrl, code);
     const seen = collectBundle(env.store.read());
     const local = await fingerprint(env.store.read());
-    const s = env.state();
+    let s = env.state();
     if (!s) return { kind: 'cancelled' };
     // Nothing may be replaced on the strength of a stale look at local data.
     if (collectBundle(env.store.read()) !== seen) continue;
+    s = confirmPending(env, s, remote);
 
     const action = decideSync({
       local,
@@ -144,7 +164,7 @@ export async function syncOnce(env: SyncEnv): Promise<SyncOutcome> {
     if (!remote) break;
     if (action === 'conflict') return { kind: 'conflict', remoteUpdatedAt: remote.updatedAt };
     if (action === 'pull') return applyRemote(env, remote, 'merge');
-    env.commit({ ...s, lastSyncedAt: remote.updatedAt, base: { ...local, remote: remote.print.data } });
+    env.commit({ ...settled(s), lastSyncedAt: remote.updatedAt, base: { ...local, remote: remote.print.data } });
     return { kind: 'synced' };
   }
   throw new Error('sync did not settle');

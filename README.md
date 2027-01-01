@@ -36,6 +36,9 @@ both changed → the app asks which copy to keep, and overwrites nothing until a
 
 The Worker also refuses an upload based on an out-of-date copy (`baseUpdatedAt`). That needs the
 updated Worker to be deployed; the app works with the old one, with a slightly wider race window.
+Known limit: Cloudflare KV has no atomic write and can serve stale reads for about a minute, so two
+devices uploading within that time can still overwrite each other. Closing that needs a different
+store (for example a Durable Object).
 
 ## How pay is calculated (formula basis)
 

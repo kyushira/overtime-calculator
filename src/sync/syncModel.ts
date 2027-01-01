@@ -40,6 +40,11 @@ export interface SyncBase extends Fingerprint {
   remote: string;
 }
 
+/** An upload that was sent but not yet confirmed. */
+export interface PendingUpload extends Fingerprint {
+  updatedAt: number;
+}
+
 export interface SyncState {
   v: 1;
   code: string | null;
@@ -47,6 +52,8 @@ export interface SyncState {
   lastSyncedAt: number | null;
   /** Missing in data saved by older versions: local changes are then unknown. */
   base?: SyncBase;
+  /** Kept until the reply arrives, so a lost reply is not mistaken for another device's change. */
+  pending?: PendingUpload;
   /** When this device last confirmed it matches the link (for display; lastSyncedAt is the revision). */
   checkedAt?: number;
   /** When the online copy last replaced local data. Other open tabs reload when it moves. */
@@ -119,6 +126,15 @@ export function parseSyncState(raw: string | null): SyncState {
     typeof base.remote === 'string'
   ) {
     state.base = { data: base.data, all: base.all, remote: base.remote };
+  }
+  const pending = parsed.pending;
+  if (
+    isRecord(pending) &&
+    typeof pending.updatedAt === 'number' &&
+    typeof pending.data === 'string' &&
+    typeof pending.all === 'string'
+  ) {
+    state.pending = { updatedAt: pending.updatedAt, data: pending.data, all: pending.all };
   }
   if (typeof parsed.checkedAt === 'number' && Number.isFinite(parsed.checkedAt)) state.checkedAt = parsed.checkedAt;
   if (typeof parsed.appliedAt === 'number' && Number.isFinite(parsed.appliedAt)) state.appliedAt = parsed.appliedAt;
@@ -256,7 +272,9 @@ export function decideSync({ local, remote, base, lastSyncedAt }: SyncFacts): Sy
   if (remote === null) return 'push';
   if (local.all === remote.all && remote.updatedAt >= (lastSyncedAt ?? 0)) return 'record';
 
-  const remoteNewer = shouldApplyRemote(remote.updatedAt, lastSyncedAt);
+  // Same revision but other data: two devices with slow clocks can pick the same number.
+  const tie = base !== undefined && remote.updatedAt === lastSyncedAt && remote.data !== base.remote;
+  const remoteNewer = tie || shouldApplyRemote(remote.updatedAt, lastSyncedAt);
   // null: saved by an older version, so we cannot tell whether this device has unsent changes.
   const localChanged = base ? local.all !== base.all : null;
 

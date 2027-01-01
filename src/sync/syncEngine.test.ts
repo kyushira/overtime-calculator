@@ -23,6 +23,8 @@ function relay() {
   let puts = 0;
   const net = {
     offline: false,
+    /** The next PUT is stored, but its reply never arrives. */
+    loseReply: false,
     /** Runs once, just before the next PUT reaches the Worker. */
     beforePut: null as null | (() => Promise<unknown>),
     get puts() {
@@ -36,7 +38,12 @@ function relay() {
         await hook?.();
         puts++;
       }
-      return worker.fetch(new Request(url, init), env);
+      const res = await worker.fetch(new Request(url, init), env);
+      if (init?.method === 'PUT' && net.loseReply) {
+        net.loseReply = false;
+        throw new TypeError('connection lost');
+      }
+      return res;
     }) as FetchFn,
   };
   return net;
@@ -233,6 +240,32 @@ describe('offline edits, then opening the app', () => {
     await a.sync();
     expect((await b.sync()).kind).toBe('conflict');
     expect(b.form()).toBe('offline');
+  });
+});
+
+describe('an upload whose reply is lost', () => {
+  it('is recognised as our own, so a later edit just uploads', async () => {
+    const { net, a } = await pair();
+    a.edit('first');
+    net.loseReply = true;
+    await expect(a.sync()).rejects.toThrow(TypeError);
+    a.edit('second');
+    expect(await a.sync()).toEqual({ kind: 'synced' });
+    expect(await online(net)).toBe('second');
+    expect(a.state.pending).toBeUndefined();
+  });
+
+  it('still asks if another device changed the data after it', async () => {
+    const { net, a, b } = await pair();
+    a.edit('first');
+    net.loseReply = true;
+    await expect(a.sync()).rejects.toThrow();
+    await b.sync();
+    b.edit('from-b');
+    await b.sync();
+    a.edit('second');
+    expect((await a.sync()).kind).toBe('conflict');
+    expect(a.form()).toBe('second');
   });
 });
 

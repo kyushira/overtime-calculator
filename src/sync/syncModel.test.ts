@@ -282,6 +282,11 @@ describe('decideSync', () => {
     expect(decide('A', 'Z', 9)).toBe('none');
   });
 
+  it('treats the same revision holding other data as changed', () => {
+    expect(decide('B', 'C', 10)).toBe('conflict');
+    expect(decide('A', 'C', 10)).toBe('pull');
+  });
+
   it('old saved data (no base): asks only if the online copy is newer and different', () => {
     const old = (local: string, remote: string, at: number) =>
       decideSync({ local: print(local), remote: { ...print(remote), updatedAt: at }, lastSyncedAt: 10 });

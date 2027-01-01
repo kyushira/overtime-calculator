@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { createPersistGate } from './persistGate';
 
 /**
  * useState that persists to localStorage. Falls back to `initial` on bad/missing data.
  * `migrate` upgrades data saved by older versions (and should fall back to defaults
- * for anything it can't read).
+ * for anything it can't read). Nothing is written until the value changes.
  */
 export function useLocalStorage<T>(key: string, initial: T, migrate?: (raw: unknown) => T) {
   const [value, setValue] = useState<T>(() => {
@@ -17,13 +18,16 @@ export function useLocalStorage<T>(key: string, initial: T, migrate?: (raw: unkn
     }
   });
 
+  const [shouldWrite] = useState(() => createPersistGate(value));
+
   useEffect(() => {
+    if (!shouldWrite(value)) return;
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {
       /* storage full / disabled — ignore */
     }
-  }, [key, value]);
+  }, [key, value, shouldWrite]);
 
   return [value, setValue] as const;
 }
